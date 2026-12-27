@@ -64,7 +64,8 @@ int main() {
   setenv("BIFROST_TEST_SDL_EVENT", "other-window", 1);
   CHECK(first->poll(event) == 0 && event.type == 0);
   // Visibility is reported once per change, from the window's flags and not the event that prompted the look:
-  // X11 minimises and restores, Wayland has no minimise and a compositor suspends the window (occluded, exposed).
+  // X11 minimises and restores. A Wayland compositor reports a covered window or one on another virtual desktop
+  // as suspended (SDL's occluded, exposed), which is not leaving the desktop and must not background the app.
   {
     auto state = [&](const char *flags, const char *mode, int expected) {
       setenv("BIFROST_TEST_SDL_WINDOW_FLAGS", flags, 1);
@@ -77,8 +78,8 @@ int main() {
     CHECK(state("minimized", "window:minimized", 0));
     CHECK(state("minimized", "window:minimized", -1));   // the same state is not reported twice
     CHECK(state("", "window:restored", 1));
-    CHECK(state("occluded", "window:occluded", 0));
-    CHECK(state("", "window:exposed", 1));
+    CHECK(state("occluded", "window:occluded", -1));
+    CHECK(state("", "window:exposed", -1));
     CHECK(state("hidden", "window:hidden", 0));
     CHECK(state("", "window:shown", 1));
     CHECK(state("minimized", "window-other:minimized", -1));  // another window's state is not this one's

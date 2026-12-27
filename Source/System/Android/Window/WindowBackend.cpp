@@ -1578,13 +1578,15 @@ private:
         return 1;
       }
       // Shown, hidden, minimised, restored, covered or uncovered: report the window's state now, once per change.
-      // X11 sends minimised and restored; Wayland has no minimise event, a compositor suspends the window instead
-      // (SDL's occluded, then exposed). Reading the flags here, not the event, keeps a burst consistent.
+      // Only a hidden or minimised window leaves the desktop; a covered one, or one on another virtual desktop,
+      // still runs. Wayland compositors report all of those as suspended (SDL's occluded) with no minimise event of
+      // their own, so occluded must not background the managed app: switching KDE virtual desktops would stop its
+      // audio and animations. Reading the flags here, not the event, keeps a burst consistent.
       if ((e.type == SDL_EVENT_WINDOW_SHOWN || e.type == SDL_EVENT_WINDOW_HIDDEN ||
            e.type == SDL_EVENT_WINDOW_MINIMIZED || e.type == SDL_EVENT_WINDOW_RESTORED ||
            e.type == SDL_EVENT_WINDOW_OCCLUDED || e.type == SDL_EVENT_WINDOW_EXPOSED) && e.window.windowID == id) {
         const bool visible = !(sdl_.GetWindowFlags(window_) &
-                               (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));
+                               (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
         if (visible == visible_) continue;
         visible_ = visible;
         out.type = BIFROST_WINDOW_VISIBILITY;

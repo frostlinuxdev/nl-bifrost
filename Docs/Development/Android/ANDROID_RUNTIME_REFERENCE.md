@@ -3082,7 +3082,9 @@ times did not change. Not checked: other compositors, NVIDIA's driver, and X11, 
 Latency: KWin sets a window suspended only once it is no longer visible to the compositor, and a minimising window stays
 visible while an effect animates it (`WindowItem::computeVisibility` counts `m_forceVisibleByMinimizeCount`, which the minimise
 effects raise through `EffectWindowVisibleRef`; `WindowItem::updateVisibility` then calls `setSuspended`; KWin master of
-2026-11-07), so on KWin the pause starts after the minimise animation and nothing here can shorten that. The part that is ours
+2026-11-07), so on KWin the pause starts after the minimise animation and nothing here can shorten that. A Wayland compositor
+also suspends a window that is covered or on another virtual desktop; Bifrost does not treat SDL's `occluded` flag as leaving
+the desktop, so switching KDE virtual desktops keeps the app, its animations and its audio running. The part that is ours
 is logged once per change: `APP_WINDOW_VISIBILITY visible=… queued_ms=… change_ms=… report_ms=…` (host event to the launcher's
 loop; stopping or resuming the Activities, where a game's `onPause` waits for its render thread; the supervisor report).
 Observed on one KDE desktop: a minimised Geometry Dash Lite stops and restarts, but takes about a second by the user's report.
