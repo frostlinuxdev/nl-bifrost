@@ -16,6 +16,11 @@ Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGEL
   found", because it was given two search paths and Java used the wrong one.
 - **A program can see the threads of a process it started.** `/proc/<pid>/task` of its own child was missing, or listed Bifrost's threads.
   Processes outside the program stay hidden.
+- **Android apps are told what the device has.** Asked for its features, Bifrost named only Wi-Fi, widgets and web pages, so an app could
+  conclude there was no touchscreen. It now lists the touchscreen (several fingers at once), both screen orientations and sound.
+- **Android's start-up files go in the app's own folder.** Bifrost never told Android's runtime where an app keeps its data, so the file that
+  makes the next start faster was written to the top of the app's file system.
+- **`/etc` exists for Android apps**, with the usual `hosts` file, as on a phone.
 
 ## [2.6.1] — The Japanese Umamusume is playable (2026-12-29)
 
