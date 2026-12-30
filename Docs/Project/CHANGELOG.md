@@ -21,6 +21,13 @@ Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGEL
 - **Android's start-up files go in the app's own folder.** Bifrost never told Android's runtime where an app keeps its data, so the file that
   makes the next start faster was written to the top of the app's file system.
 - **`/etc` exists for Android apps**, with the usual `hosts` file, as on a phone.
+- **Bifrost's own Android library is with the system's libraries.** It was loaded from `/data/local/tmp`, a scratch folder apps don't expect
+  system code in. It is now in `/system/lib64`, which apps cannot change.
+- **Secure connections made by an app's own code find the certificates.** Newer Android versions moved them, and some games still look in
+  `/system/etc/security/cacerts`. That folder now leads to them.
+- **OpenGL works in builds without SDL2.** Such a build left it out without saying so.
+- **Android's video decoder no longer stops at random on a busy computer.** Bifrost could tell a program to let go of a shared object before
+  it had confirmed holding it, and Android then ended that program.
 - **Android apps that ask for more memory get it.** An app can ask for a larger limit for its Java memory (`largeHeap`). Bifrost ignored that
   and kept the usual 192 MB; such an app now gets 512 MB.
 
