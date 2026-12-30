@@ -8,6 +8,15 @@ with pre-release version labels (`-alpha.N`, `-beta.N`, `-rc.N`).
 
 Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGELOG-2.0.0-alpha.2.md), [2.0.0-alpha.1](../archive/CHANGELOG-2.0.0-alpha.1.md) and [1.x and earlier](../archive/CHANGELOG-1.x.md).
 
+## [Unreleased]
+
+- **Android's `pm` command works for listing packages.** An app that ran `pm list packages` or `pm path` got "not found". It now gets the
+  same packages Android's own package list has. Other `pm` commands still fail with an error.
+- **Android apps can start Android's own programs by name.** An app that ran a program such as `pm` or `getprop` from Java got "not
+  found", because it was given two search paths and Java used the wrong one.
+- **A program can see the threads of a process it started.** `/proc/<pid>/task` of its own child was missing, or listed Bifrost's threads.
+  Processes outside the program stay hidden.
+
 ## [2.6.1] — The Japanese Umamusume is playable (2026-12-29)
 
 - **The Japanese version of Umamusume is playable**, tried with version 2.34.0 and a new account. Older versions stopped at a device
