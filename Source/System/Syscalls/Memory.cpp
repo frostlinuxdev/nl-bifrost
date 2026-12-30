@@ -30,6 +30,10 @@ static int resolve_host_fd(Emulator& emu, int guest_fd) {
     if (!node) return -1;
     return node->host_fd();
 }
+static std::string resolve_guest_path(Emulator& emu, int guest_fd) {
+    auto node = emu.fds().get(guest_fd);
+    return node ? node->guest_path() : std::string();
+}
 // The guest's own RLIMIT_MEMLOCK, which it may have set below the host's: EPERM if it is 0, ENOMEM if `size` is above it.
 static int lock_limit_error(Emulator& emu, uint64_t size) {
     Emulator::Rlimit64 limit;
@@ -181,7 +185,8 @@ int64_t syscall_mem(Emulator& emu, CPU& cpu, uint64_t num) {
                 }
                 if (file_backed) {
                     const int error = mem_.map_file(addr, length, shared_memory.fd >= 0 ? shared_memory.fd
-                        : resolve_host_fd(emu, static_cast<int>(a4)), file_offset, prot, flags & 1);
+                        : resolve_host_fd(emu, static_cast<int>(a4)), file_offset, prot, flags & 1,
+                        shared_memory.fd >= 0 ? std::string() : resolve_guest_path(emu, static_cast<int>(a4)));
                     if (error) {
                         mem_.untrack_allocation(addr, length);
                         ret_host(static_cast<uint64_t>(-static_cast<int64_t>(error)));
@@ -298,7 +303,8 @@ int64_t syscall_mem(Emulator& emu, CPU& cpu, uint64_t num) {
             // MADV_DONTNEED must restore file bytes, not anonymous zeros.
             if (file_backed) {
                 const int error = mem_.map_file(mapped, length, shared_memory.fd >= 0 ? shared_memory.fd
-                    : resolve_host_fd(emu, static_cast<int>(a4)), file_offset, prot, flags & 1);
+                    : resolve_host_fd(emu, static_cast<int>(a4)), file_offset, prot, flags & 1,
+                    shared_memory.fd >= 0 ? std::string() : resolve_guest_path(emu, static_cast<int>(a4)));
                 if (error) {
                     mem_.untrack_allocation(mapped, length);
                     emu.invalidate_jit_range(mapped, length, CodeInvalidation::Unmap);

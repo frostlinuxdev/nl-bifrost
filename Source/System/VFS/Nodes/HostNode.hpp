@@ -9,11 +9,14 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 namespace arm64emu::yggdrasil {
 class HostNode : public Node {
 public:
-    explicit HostNode(int fd, int flags) : fd_(fd), flags_(flags) {}
+    explicit HostNode(int fd, int flags, std::string guest_path = {})
+        : fd_(fd), flags_(flags), guest_path_(std::move(guest_path)) {}
     ~HostNode() override { if (fd_ >= 0) ::close(fd_); }
+    const std::string& guest_path() const override { return guest_path_; }
     ssize_t read(uint64_t off, void* buf, size_t n) override;
     ssize_t write(uint64_t off, const void* buf, size_t n) override;
     ssize_t lseek(int64_t off, int whence) override;
@@ -27,5 +30,6 @@ public:
 private:
     int fd_;
     int flags_;
+    std::string guest_path_;
 };
 } // namespace arm64emu::yggdrasil

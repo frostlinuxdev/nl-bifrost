@@ -857,6 +857,16 @@ Memory::MappingsSnapshot Memory::mappings_snapshot() const {
             const ssize_t n = ::readlink(link, target, sizeof(target));
             if (n > 0 && static_cast<size_t>(n) < sizeof(target)) file->path.assign(target, n);
             file->host_path = true;
+            // NFS silly-renames an unlinked open file to .nfsXXXX while its
+            // descriptor lives. Android's /proc/self/maps keeps the original
+            // pathname and appends " (deleted)"; restore that from the guest
+            // path captured when the descriptor was opened.
+            const size_t slash = file->path.rfind('/');
+            if (!backing->guest_path.empty() && slash != std::string::npos &&
+                file->path.compare(slash + 1, 4, ".nfs") == 0) {
+                file->path = backing->guest_path + " (deleted)";
+                file->host_path = false;
+            }
             if (file->inode) by_inode.emplace(std::make_pair(file->dev, file->inode), file);
             it->second = std::move(file);
         }
@@ -961,14 +971,14 @@ int Memory::map_shared_file(uint64_t addr, uint64_t size, int fd,
     return map_file(addr, size, fd, offset, prot, true);
 }
 int Memory::map_file(uint64_t addr, uint64_t size, int fd,
-                     uint64_t offset, uint8_t prot, bool shared) {
-    return map_file_impl(addr, size, fd, offset, prot, shared, false);
+                     uint64_t offset, uint8_t prot, bool shared, const std::string& guest_path) {
+    return map_file_impl(addr, size, fd, offset, prot, shared, false, guest_path);
 }
 bool Memory::map_fresh_shared(uint64_t addr, uint64_t size, int fd, uint64_t offset, uint8_t prot) {
     return map_file_impl(addr, size, fd, offset, prot, true, true) == 0;
 }
 int Memory::map_file_impl(uint64_t addr, uint64_t size, int fd, uint64_t offset,
-                          uint8_t prot, bool shared, bool fresh) {
+                          uint8_t prot, bool shared, bool fresh, const std::string& guest_path) {
     if (!size || (addr & PAGE_MASK) || (offset & PAGE_MASK) ||
         size > UINT64_MAX - PAGE_MASK) return EINVAL;
     const uint64_t length = (size + PAGE_MASK) & ~PAGE_MASK;
@@ -998,6 +1008,7 @@ int Memory::map_file_impl(uint64_t addr, uint64_t size, int fd, uint64_t offset,
         owner->base = addr;
         owner->length = length;
     }
+    owner->guest_path = guest_path;
     owner->writable = writable;
     owner->shared = shared;
     owner->file_offset = offset;

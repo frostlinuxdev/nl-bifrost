@@ -113,6 +113,8 @@ public:
     // Return the host file descriptor for passthrough operations
     // (getdents64, etc.). Returns -1 if this Node has no host fd.
     virtual int host_fd() const { return -1; }
+    // Guest path this descriptor was opened as, when known.
+    virtual const std::string& guest_path() const { static const std::string empty; return empty; }
     // Whether this Node represents a directory (for getdents64 dispatch).
     // DirNode overrides to return true; everything else returns false.
     // Lets getdents64 call into the Node instead

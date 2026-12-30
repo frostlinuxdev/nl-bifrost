@@ -159,7 +159,7 @@ public:
     int map_shared_file(uint64_t addr, uint64_t size, int fd, uint64_t offset,
                         uint8_t prot);
     int map_file(uint64_t addr, uint64_t size, int fd, uint64_t offset,
-                 uint8_t prot, bool shared);
+                 uint8_t prot, bool shared, const std::string& guest_path = {});
     // Called after map_file maps a file with PROT_EXEC, with the Memory lock released: (addr, length, the caller's fd, file
     // offset). The emulator uses it to find the memory routines of a libc the guest's own linker loaded; unset does nothing.
     // Close the descriptor kept for a mapped file once its last page is gone, instead of ::close. Called with `mu_` held.
@@ -541,7 +541,7 @@ private:
     };
     bool range_mapped_locked(uint64_t lo, uint64_t hi) const;
     int map_file_impl(uint64_t addr, uint64_t size, int fd, uint64_t offset,
-                      uint8_t prot, bool shared, bool fresh);
+                      uint8_t prot, bool shared, bool fresh, const std::string& guest_path = {});
     bool range_overlaps_locked(uint64_t lo, uint64_t hi) const;
     // Undo lock_pages and advise_fork on pages that are going away: the window's host pages outlive a guest mapping.
     void reset_host_page_state(uint64_t lo, uint64_t hi);
@@ -600,6 +600,7 @@ private:
         uint64_t base = 0, length = 0, mapped_pages = 0;
         uint64_t file_offset = 0;
         int fd = -1;
+        std::string guest_path;
         bool writable = false;
         bool shared = false;
         // code_origin's path hash: 0 until first asked, kNoStableFile when

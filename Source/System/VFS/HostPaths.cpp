@@ -346,7 +346,7 @@ std::unique_ptr<Node> Yggdrasil::open_host(const std::string& guest_path,
         *err_out = -errno;
         return nullptr;
     }
-    return std::make_unique<HostNode>(fd, flags);
+    return std::make_unique<HostNode>(fd, flags, guest_path);
 }
 // ── Confined raw opens ──────────────────────────────────────────────
 // Central choke point for every guest-controlled host open (open/openat,

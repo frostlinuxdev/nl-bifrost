@@ -85,7 +85,7 @@ std::unique_ptr<Node> Yggdrasil::open_at(int host_dirfd,
         *err_out = -errno;
         return nullptr;
     }
-    return std::make_unique<HostNode>(fd, flags);
+    return std::make_unique<HostNode>(fd, flags, guest_path);
 }
 // ── FdTable ───────────────────────────────────────────────────────────
 FdTable::FdTable() {

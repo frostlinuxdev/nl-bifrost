@@ -376,7 +376,7 @@ uint64_t Memory::mremap_grow(uint64_t old_addr, uint64_t old_size, uint64_t new_
                                       file_prots.back());
             if (tail == old_end) {
                 int error = map_file(tail, new_aligned - old_aligned,
-                    backing->fd, offset + old_aligned, file_prots.back(), backing->shared);
+                    backing->fd, offset + old_aligned, file_prots.back(), backing->shared, backing->guest_path);
                 if (!error) {
                     std::unique_lock<std::shared_mutex> lock(mu_);
                     if (is_whole()) {
@@ -395,7 +395,7 @@ uint64_t Memory::mremap_grow(uint64_t old_addr, uint64_t old_size, uint64_t new_
         if (!target) return 0;
         const uint8_t target_prot = backing->shared ? file_prots.back()
             : GUEST_PROT_READ | GUEST_PROT_WRITE;
-        if (map_file(target, new_aligned, backing->fd, offset, target_prot, backing->shared)) {
+        if (map_file(target, new_aligned, backing->fd, offset, target_prot, backing->shared, backing->guest_path)) {
             untrack_allocation(target, new_aligned);
             return 0;
         }
