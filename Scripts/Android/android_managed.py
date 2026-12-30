@@ -1486,7 +1486,8 @@ def prepare_root(app, metadata, code, installed_root, framework, art, adapters, 
         install_settings_key(fresh, settings_key)
         # A system app's code is already in the provisioned image.
         if installed_root is not None:
-            shutil.copytree(installed_root / code.lstrip("/"), fresh / code.lstrip("/"))
+            shutil.copytree(installed_root / code.lstrip("/"), fresh / code.lstrip("/"),
+                            copy_function=link_or_copy)
         # Guest writes are live in this root, including if the host crashes.
         # Carry them into a replacement root (linked, not copied) before exchanging runtimes.
         data_source = root if root.is_dir() else installed_root
