@@ -196,12 +196,15 @@ uint64_t DynamicLinker::map_segments(const std::vector<uint8_t>& data,
     memcpy(&e_phnum,     data.data() + 56, 2);
     uint64_t end_addr = base;
     entry = base + e_entry;
+    struct Protection { uint64_t addr, size; uint8_t prot; };
+    std::vector<Protection> protections;
     for (int i = 0; i < e_phnum; i++) {
         if (e_phoff + (i + 1) * e_phentsize > data.size()) break;
         const uint8_t* p = data.data() + e_phoff + i * e_phentsize;
-        uint32_t p_type;
+        uint32_t p_type, p_flags;
         uint64_t p_offset, p_vaddr, p_filesz, p_memsz;
         memcpy(&p_type,   p + 0,  4);
+        memcpy(&p_flags,  p + 4,  4);
         memcpy(&p_offset, p + 8,  8);
         memcpy(&p_vaddr,  p + 16, 8);
         memcpy(&p_filesz, p + 32, 8);
@@ -213,9 +216,20 @@ uint64_t DynamicLinker::map_segments(const std::vector<uint8_t>& data,
             mem_.write(addr, data.data() + p_offset, p_filesz);
             if (!file.empty()) mem_.name_image(addr, p_filesz, p_offset, identity);
         }
+        if (p_memsz) {
+            const uint64_t page_start = addr & ~Memory::PAGE_MASK;
+            const uint64_t page_end = (addr + p_memsz + Memory::PAGE_MASK) & ~Memory::PAGE_MASK;
+            const uint8_t prot = static_cast<uint8_t>(
+                ((p_flags & 4) ? Memory::GUEST_PROT_READ : 0) |
+                ((p_flags & 2) ? Memory::GUEST_PROT_WRITE : 0) |
+                ((p_flags & 1) ? Memory::GUEST_PROT_EXEC : 0));
+            protections.push_back({page_start, page_end - page_start, prot});
+        }
         uint64_t end = addr + p_memsz;
         if (end > end_addr) end_addr = end;
     }
+    for (const auto& protection : protections)
+        if (!mem_.mprotect_guest(protection.addr, protection.size, protection.prot)) return 0;
     return end_addr;
 }
 // ── load_shared_library ────────────────────────────────────────────────
