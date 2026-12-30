@@ -21,6 +21,8 @@ Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGEL
 - **Android's start-up files go in the app's own folder.** Bifrost never told Android's runtime where an app keeps its data, so the file that
   makes the next start faster was written to the top of the app's file system.
 - **`/etc` exists for Android apps**, with the usual `hosts` file, as on a phone.
+- **Android apps that ask for more memory get it.** An app can ask for a larger limit for its Java memory (`largeHeap`). Bifrost ignored that
+  and kept the usual 192 MB; such an app now gets 512 MB.
 
 ## [2.6.1] — The Japanese Umamusume is playable (2026-12-29)
 
