@@ -32,6 +32,9 @@ Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGEL
   and kept the usual 192 MB; such an app now gets 512 MB.
 - **Android apps see themselves as the owner of their files.** A file's owner was the Linux user running Bifrost, which an app that checks its
   own files does not expect.
+- **Signing in through the browser gets back to the Android app.** A game that opens its sign-in page in the browser waited forever, because
+  the link that ends the sign-in had nowhere to go. The desktop now hands such links to the running app they belong to. Links of the web,
+  of files and of other programs are never taken, and a program you chose for a link type keeps it.
 - **An app that asks whether it may list or change the folders holding every app's data is told no**, as on a phone. The answer was yes,
   because the Linux user owns them. An app's own folder is unaffected.
 - **A program sees more about a process it started.** `/proc/<pid>/stat` and `/proc/<pid>/comm` of its own child and that child's threads
