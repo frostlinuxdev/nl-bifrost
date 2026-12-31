@@ -230,6 +230,7 @@ public final class ManagedLauncher {
     private static int appliedOrientation = Integer.MIN_VALUE;
     private static native int displaySize(long[] size); // host display pixel width, height
     private static native long displayPeriod(); // display clock period in ns, negative errno without a window
+    private static native long reportedDisplayPeriod(); // refresh period reported to apps, negative errno without a window
     static native int audioConfig(long[] config); // also FrameworkNativeServices.AudioFlinger
     private static native int activeAudioOutputs();
     private static native int processState(int state);
@@ -1696,6 +1697,7 @@ public final class ManagedLauncher {
             if (error != 0) throw new IllegalStateException("host window: " + error);
             // The display clock follows the display the window opened on, before the app reads the display or draws.
             FrameworkNativeServices.setDisplayPeriod(displayPeriod());
+            FrameworkNativeServices.setReportedPeriod(reportedDisplayPeriod());
             long[] metrics = new long[3];
             error = windowMetrics(metrics);
             if (error != 0) throw new IllegalStateException("host window metrics: " + error);
@@ -2448,6 +2450,7 @@ public final class ManagedLauncher {
                 int error = openWindow(640, 480);
                 if (error != 0) throw new IllegalStateException("renderer probe window: " + error);
                 FrameworkNativeServices.setDisplayPeriod(displayPeriod());
+                FrameworkNativeServices.setReportedPeriod(reportedDisplayPeriod());
             }
             System.out.println("ACTIVITY_HEAP_POLICY maxMb=" + Runtime.getRuntime().maxMemory() / 1048576);
             if (android.webkit.WebView.getWebViewClassLoader() == null)

@@ -364,6 +364,12 @@ JNIEXPORT jlong JNICALL Java_ManagedLauncher_displayPeriod(JNIEnv *env, jclass t
     (void)env; (void)type;
     return (jlong)bifrost_window(30, 0, 0);
 }
+// The period Android's display APIs report to apps (op 1043): the display clock's period
+// unless the Reported refresh rate setting (BIFROST_ANDROID_REPORTED_REFRESH) fixes it to another rate.
+JNIEXPORT jlong JNICALL Java_ManagedLauncher_reportedDisplayPeriod(JNIEnv *env, jclass type) {
+    (void)env; (void)type;
+    return (jlong)bifrost_window(1043, 0, 0);
+}
 // New desktop clipboard text into `out`, which holds BIFROST_WINDOW_CLIPBOARD_MAX bytes (op 31): its length, 0 for
 // none, or a negative errno.
 JNIEXPORT jint JNICALL Java_ManagedLauncher_takeClipboard(JNIEnv *env, jclass type, jbyteArray out) {

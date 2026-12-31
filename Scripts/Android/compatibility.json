@@ -219,7 +219,13 @@
       "tested_version": "2.96.1",
       "status": "playable",
       "checked": "2026-12-25",
-      "evidence": "The game data downloads, and a battle with a training golem works."
+      "evidence": "The game data downloads, and a battle with a training golem works.",
+      "notes": [
+        "Reported refresh 60 Hz (BIFROST_ANDROID_REPORTED_REFRESH) lets the 60 FPS battle mode render faster than 60 FPS on a faster monitor (seen at up to 120 FPS)."
+      ],
+      "settings": {
+        "reported_refresh": "60"
+      }
     },
     "com.serenityforge.dokidokiliteratureclub": {
       "name": "Doki Doki Literature Club",

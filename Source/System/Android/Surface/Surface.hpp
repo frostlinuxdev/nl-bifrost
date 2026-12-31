@@ -93,6 +93,10 @@ public:
     // them share one grid of boundaries.
     static constexpr int64_t kDefaultVsyncPeriodNs = (1000000000LL + 30) / 60;  // display_refresh::period_ns at 60 Hz
     int64_t vsync_period_ns() const { return vsync_period_ns_.load(std::memory_order_relaxed); }
+    // The period Android's display APIs report to apps (refresh rate, display modes, display stats). It is normally
+    // vsync_period_ns(), and BIFROST_ANDROID_REPORTED_REFRESH can set it to another rate from display_refresh::parse
+    // while frames still tick and pace on the vsync clock.
+    int64_t reported_vsync_period_ns() const { return reported_vsync_period_ns_.load(std::memory_order_relaxed); }
     // A frame this close after its boundary still takes it (present_slot).
     static constexpr int64_t kPresentSlackNs = 1000000;
 
@@ -608,6 +612,7 @@ public:
     bool tap_injected_ = false;
     std::atomic<bool> text_input_active_{false};
     std::atomic<int64_t> vsync_period_ns_{kDefaultVsyncPeriodNs};  // the display clock (vsync_period_ns)
+    std::atomic<int64_t> reported_vsync_period_ns_{kDefaultVsyncPeriodNs};  // refresh rate reported to Android APIs
     int enter_sent_ = 0;  // the key the held Enter was delivered as, 0 when released
 
     // ── Looper registry ────────────────────────────────────────────────

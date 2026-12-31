@@ -55,6 +55,12 @@ ROTATIONS = (("keep", "Keep the window (default)"), ("reshape", "Reshape the win
 # and 60 Hz when its rate is unknown; 60 fixes it at 60 Hz (BIFROST_ANDROID_REFRESH=60), for a game that runs too fast or
 # unevenly at a higher rate.
 FRAME_RATES = (("display", "Match the display (default)"), ("60", "60 Hz"))
+# The refresh rate Android's display APIs report to the app (BIFROST_ANDROID_REPORTED_REFRESH), while frames still tick
+# and pace on the display clock above. display (the default) reports that clock's rate. 60 reports 60 Hz: a Unity game
+# that picks its frame interval in whole multiples of the reported rate (Fate/Grand Order's 60 FPS battle mode) then runs
+# one frame per real display refresh instead of a coarser divisor. Opt-in because an app
+# may assume the reported rate matches its vsync.
+REPORTED_REFRESHES = (("display", "Match the display (default)"), ("60", "60 Hz"))
 # auto follows the host's default route; offline blocks all non-loopback IP traffic (BIFROST_ANDROID_OFFLINE=1) and
 # reports no network to Android.
 NETWORKS = ("auto", "offline")
@@ -102,13 +108,14 @@ CHOICES = {"bionic_time": ("stock", "inverse-v1"),
            "resolution": tuple(name for name, _ in RESOLUTIONS),
            "rotation": tuple(name for name, _ in ROTATIONS),
            "frame_rate": tuple(name for name, _ in FRAME_RATES),
+           "reported_refresh": tuple(name for name, _ in REPORTED_REFRESHES),
            "controller": tuple(name for name, _ in CONTROLLERS),
            "notifications": tuple(name for name, _ in NOTIFICATIONS),
            "graphics_api": tuple(name for name, _ in GRAPHICS_APIS),
            "graphics_card": tuple(name for name, _ in GRAPHICS_CARDS),
            "phone": tuple(name for name, _ in PHONES)}
 KEYS = ("window_stats", "window_stats_mode", "back_key", "enter_key", "jit_disk_cache", "jit_disk_cache_mb", "jit_carry", "jit_regions",
-        "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "graphics_card", "graphics_api", "amd_etc2", "phone", "gpu_name", "clipboard",
+        "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "reported_refresh", "graphics_card", "graphics_api", "amd_etc2", "phone", "gpu_name", "clipboard",
         "notifications", "menu_entry", "google_account", "bionic_time")
 # Settings that are on or off. amd_etc2 is on by default: Bifrost decodes ETC2 textures and leaves AMD out of the
 # renderer name on an AMD GPU without ETC2, and offers ETC2 to Vulkan apps on any GPU without it (off
@@ -309,6 +316,8 @@ def launch_changes(settings):
         env["BIFROST_ANDROID_CONTROLLER"] = settings["controller"]
     if settings.get("frame_rate", "display") != "display":
         env["BIFROST_ANDROID_REFRESH"] = settings["frame_rate"]
+    if settings.get("reported_refresh", "display") != "display":
+        env["BIFROST_ANDROID_REPORTED_REFRESH"] = settings["reported_refresh"]
     if settings.get("graphics_card", "auto") != "auto":
         env["BIFROST_GRAPHICS_CARD"] = settings["graphics_card"]
     if settings.get("amd_etc2") is False:
@@ -325,8 +334,9 @@ def launch_changes(settings):
 
 # One app's window: never passed on to a window of another app that its session starts (a Google sign-in).
 WINDOW_ENVIRONMENT = ("BIFROST_ANDROID_WINDOW_STATE", "BIFROST_ANDROID_WINDOW_MODE", "BIFROST_ANDROID_RESOLUTION",
-                      "BIFROST_ANDROID_ROTATION", "BIFROST_ANDROID_REFRESH", "BIFROST_ANDROID_CLIPBOARD",
-                      "BIFROST_ANDROID_AMD_ETC2", "BIFROST_GPU_NAME", "BIFROST_ANDROID_NOTIFICATIONS")
+                      "BIFROST_ANDROID_ROTATION", "BIFROST_ANDROID_REFRESH", "BIFROST_ANDROID_REPORTED_REFRESH",
+                      "BIFROST_ANDROID_CLIPBOARD", "BIFROST_ANDROID_AMD_ETC2", "BIFROST_GPU_NAME",
+                      "BIFROST_ANDROID_NOTIFICATIONS")
 
 
 def disk_cache_folder(environment, package=""):
@@ -368,7 +378,7 @@ def auxiliary_arguments(emu_args):
 
 
 # The settings that can change how fast a game runs, for a benchmark's file.
-SPEED_SETTINGS = ("jit_disk_cache", "jit_carry", "jit_regions", "jit_quick_start", "window_mode", "resolution", "frame_rate", "graphics_card", "graphics_api", "amd_etc2", "bionic_time",
+SPEED_SETTINGS = ("jit_disk_cache", "jit_carry", "jit_regions", "jit_quick_start", "window_mode", "resolution", "frame_rate", "reported_refresh", "graphics_card", "graphics_api", "amd_etc2", "bionic_time",
                   "window_stats")
 
 

@@ -2554,10 +2554,12 @@ gives it and unchanged by later resizes or rotation; `getRefreshRateSwitchingTyp
 `HDR_CONVERSION_UNSUPPORTED` (the `DeviceConfig` flag for HDR output control is unset here);
 `isMinimalPostProcessingRequested(0)` is false and an unknown display is a `NullPointerException`,
 as in AOSP. Brightness, virtual-display, mirroring and mode-request calls need privileged permissions or
-a compositor and stay unsupported. The display reports one mode, at the display clock's rate, with
+a compositor and stay unsupported. The display reports one mode, at the reported refresh rate, with
 `appVsyncOffsetNanos` and `presentationDeadlineNanos` of 0 (the `DisplayInfo` defaults): there is no
-compositor timing to report. The rate is the monitor's the window opened on; moving the window to another
-monitor does not change it, and a mode request (`preferredDisplayModeId`, `setFrameRate`) does not switch it.
+compositor timing to report. The rate is the monitor's the window opened on (or `60 Hz` with the Reported refresh
+setting, `reported_refresh`/`BIFROST_ANDROID_REPORTED_REFRESH`, while the display clock and vsync keep ticking at
+the monitor's rate); moving the window to another monitor does not change it, and a mode request
+(`preferredDisplayModeId`, `setFrameRate`) does not switch it.
 `FrameworkDisplayProbe` checks all of this (70 checks in each engine); the stable size after a
 real host window's first size has not been observed in a live game.
 
@@ -2581,7 +2583,13 @@ before the app starts: up to 240 Hz, a faster monitor at its largest whole divis
 and 60 Hz when the rate is unknown, below 30 Hz, before a window opens, or with another window backend. The app's
 Frame rate setting (`BIFROST_ANDROID_REFRESH`, `Window/DisplayRefresh.hpp`) can fix it at 60 Hz instead, which is exact for a
 game capped at 60 or 30 FPS because 60 divides every rate that is a whole multiple of 60; on a rate it doesn't divide (144,
-165, 200 Hz) such a game's frames land between boundaries and it settles below its cap, 55 FPS and 27.5 FPS on 165 Hz. It sends initial hotplug,
+165, 200 Hz) such a game's frames land between boundaries and it settles below its cap, 55 FPS and 27.5 FPS on 165 Hz.
+The Reported refresh setting (`BIFROST_ANDROID_REPORTED_REFRESH`, `reported_refresh`) instead changes only the rate Android's
+display APIs report (the mode list, `Display.getRefreshRate`, `getDisplayStats`); the display clock above, AChoreographer
+callbacks and present pacing still use the real monitor period. A Unity game (Fate/Grand Order) that chooses its frame
+interval from the reported rate in whole vsync multiples can then run a 60 FPS mode on every real refresh
+and its 30 FPS menus every two refreshes, with normal game speed because delta time comes from the real
+Choreographer timestamps. It sends initial hotplug,
 coalesced one-shot vsync, and periodic vsync at the requested divisor; rate zero
 disables periodic delivery. Events use the pinned image's 224-byte layout (LineageOS 22.2 adds
 `numberQueuedBuffers` to `VsyncEventData`; Android 15 r1's was 216 bytes, and libgui aborts on a short event) with one

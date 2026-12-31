@@ -39,8 +39,11 @@ launchers in `Launchers/`, the managed launcher and Java services in `Managed/`
   an unrelated phase. The host sets the period when the window opens (`display_refresh::period_ns`: the backend's
   `display_refresh_hz` up to 240 Hz, or `BIFROST_ANDROID_REFRESH`; `kDefaultVsyncPeriodNs`, 60 Hz rounded, otherwise)
   and Java reads it with window op 30 right after `openWindow`, before any app code. Every `openWindow` call must
-  be followed by `setDisplayPeriod(displayPeriod())`, and reported refresh rates come from the period, never a
-  literal. `eglSwapBuffers` on an Android window's EGL surface (and a Vulkan present, `vulkan_deadline`) waits
+  be followed by `setDisplayPeriod(displayPeriod())` and `setReportedPeriod(reportedDisplayPeriod())`. Expected
+  refresh rates come from the reported period (window op 1043), never a literal: it is the clock's period unless
+  `BIFROST_ANDROID_REPORTED_REFRESH` sets another rate for Android's display APIs (the Reported refresh setting).
+  That reported rate never changes the clock, `DisplayClock`, AChoreographer or present pacing, which stay on the
+  one clock grid. `eglSwapBuffers` on an Android window's EGL surface (and a Vulkan present, `vulkan_deadline`) waits
   for `present_deadline` (`present_slot`: one frame per boundary, every *n* for `eglSwapInterval(n)`, unpaced
   for 0), as SurfaceFlinger shows a buffer at the next vsync: on-time frames stay on the grid, at up to a frame
   more latency than presenting at once. A frame that missed its boundary by more than `kPresentSlackNs` goes at

@@ -24,7 +24,7 @@ import android_gamepad
 import android_paths
 import android_updates
 from android_package import PACKAGE, ROOT
-from android_settings import (BACK_KEYS, DEVICE_PROPERTIES, DISK_CACHE_LIMIT, DISK_CACHE_LIMITS, disk_cache_folder, disk_cache_used, ENTER_KEYS, GPU_NAMES, GRAPHICS_APIS, GRAPHICS_CARDS, JIT_CARRIES, JIT_DISK_CACHE_SIZES, JIT_DISK_CACHES, JIT_QUICK_STARTS, JIT_REGIONS, NETWORKS, PHONES, RESOLUTIONS, ROTATIONS, FRAME_RATES, STATS_MODES, WINDOW_MODES,
+from android_settings import (BACK_KEYS, REPORTED_REFRESHES, DEVICE_PROPERTIES, DISK_CACHE_LIMIT, DISK_CACHE_LIMITS, disk_cache_folder, disk_cache_used, ENTER_KEYS, GPU_NAMES, GRAPHICS_APIS, GRAPHICS_CARDS, JIT_CARRIES, JIT_DISK_CACHE_SIZES, JIT_DISK_CACHES, JIT_QUICK_STARTS, JIT_REGIONS, NETWORKS, PHONES, RESOLUTIONS, ROTATIONS, FRAME_RATES, STATS_MODES, WINDOW_MODES,
                               CONTROLLERS, NOTIFICATIONS,
                               device_facts, load as load_settings, save as save_settings)
 from android_processes import media_destinations, shared_folder
@@ -727,8 +727,17 @@ def settings_dialog(window, app, settings):
                                        "60 Hz: exact for a game capped at 60 or 30 FPS, and the fix for one that runs too fast or "
                                        "unevenly. A capped game on a monitor whose rate 60 doesn't divide into (144, 165, "
                                        "200 Hz) skips unevenly: about 55 FPS at 165 Hz, 27 for a 30 FPS game")
+            self.reported_refresh = Choice()
+            for name, text in REPORTED_REFRESHES: self.reported_refresh.addItem(text, name)
+            self.reported_refresh.setCurrentIndex(max(0, self.reported_refresh.findData(settings.get("reported_refresh", "display"))))
+            self.reported_refresh.setToolTip("The refresh rate Android's display APIs report to the app, while frames still refresh "
+                                             "at the Frame rate above. Match the display reports the same rate. 60 Hz can let a "
+                                             "game set to 60 FPS run one frame per real display refresh (for example "
+                                             "battle animations in Fate/Grand Order). Opt-in: some apps expect "
+                                             "the reported rate to match their vsync")
             window_row = QHBoxLayout(); window_row.setSpacing(8)  # one row, as Resolution below
             window_row.addWidget(self.window_mode); window_row.addWidget(QLabel("Frame rate")); window_row.addWidget(self.frame_rate)
+            window_row.addWidget(QLabel("Reported rate")); window_row.addWidget(self.reported_refresh)
             window_row.addStretch(1)
             form.addRow("Window", window_row)
             self.resolution = Choice()
@@ -972,6 +981,7 @@ def settings_dialog(window, app, settings):
                             "jit_quick_start": self.quick_start, "network": self.network,
                             "window_mode": self.window_mode, "resolution": self.resolution,
                             "rotation": self.rotation, "controller": self.controller, "frame_rate": self.frame_rate,
+                            "reported_refresh": self.reported_refresh,
                             "notifications": self.notifications, "graphics_card": self.graphics_card, "graphics_api": self.graphics_api, "phone": self.phone}
             managed = app.get("launcher") == "managed_activity"
             if not managed:
@@ -990,7 +1000,7 @@ def settings_dialog(window, app, settings):
             self.initial = (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                             self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
                             self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(), self.reported_refresh.currentData(),
                             self.clipboard.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
                             self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData())
             # The gamepad page's rows draw their own focus; the desktop widgets get a ring.
@@ -1080,6 +1090,7 @@ def settings_dialog(window, app, settings):
             pages = {
                 "General": [
                     choice("Window", self.window_mode), choice("Frame rate", self.frame_rate),
+                    choice("Reported rate", self.reported_refresh),
                     choice("Resolution", self.resolution), choice("Rotation", self.rotation), choice("Controller", self.controller),
                     choice("Back key", self.back), choice("Enter key", self.enter),
                     toggle("Show FPS, load and temperatures", self.stats), choice("Stats layout", self.stats_mode),
@@ -1323,6 +1334,7 @@ def settings_dialog(window, app, settings):
             self.back.setCurrentIndex(0); self.enter.setCurrentIndex(0); self.disk_cache.setCurrentIndex(0)
             self.disk_cache_mb.setCurrentIndex(0); self.carry.setCurrentIndex(0); self.regions.setCurrentIndex(0); self.quick_start.setCurrentIndex(0); self.network.setCurrentIndex(0); self.window_mode.setCurrentIndex(0)
             self.resolution.setCurrentIndex(0); self.rotation.setCurrentIndex(0); self.controller.setCurrentIndex(0); self.frame_rate.setCurrentIndex(0)
+            self.reported_refresh.setCurrentIndex(0)
             self.menu.setChecked(self.menu_default); self.clipboard.setChecked(True); self.google.setChecked(self.google_default)
             self.notifications.setCurrentIndex(0); self.graphics_card.setCurrentIndex(0); self.graphics_api.setCurrentIndex(0); self.phone.setCurrentIndex(0)
             for key, value in defaults.items():   # the app's own defaults, not the global ones
@@ -1334,7 +1346,7 @@ def settings_dialog(window, app, settings):
             self.initial = (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                             self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
                             self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(), self.reported_refresh.currentData(),
                             self.clipboard.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
                             self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData())
             self.amd_etc2.setChecked(True); self.gpu_name.setCurrentIndex(0); self.gpu_name.setEditText("")
@@ -1344,12 +1356,12 @@ def settings_dialog(window, app, settings):
         def result_settings(self):
             result = {k: v for k, v in self.settings.items() if not android_settings.property_name(k)}
             for key, value, initial in zip(("window_stats", "window_stats_mode", "back_key", "enter_key", "jit_disk_cache", "jit_disk_cache_mb", "jit_carry", "jit_regions",
-                     "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "clipboard", "notifications",
+                     "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "reported_refresh", "clipboard", "notifications",
                      "menu_entry", "google_account", "graphics_card", "graphics_api", "phone"),
                     (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                      self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
                      self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                     self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                     self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(), self.reported_refresh.currentData(),
                      self.clipboard.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
                      self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData()),
                     self.initial):

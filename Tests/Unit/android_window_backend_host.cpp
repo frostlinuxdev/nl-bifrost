@@ -535,6 +535,31 @@ int main() {
       local.destroy_egl_surface(902);
       local.release(surface);
     }
+    // The refresh rate Android APIs report can differ from the display clock (BIFROST_ANDROID_REPORTED_REFRESH); the
+    // clock and present pacing keep the host display's period.
+    unsetenv("BIFROST_ANDROID_REFRESH");
+    {
+      setenv("BIFROST_ANDROID_REPORTED_REFRESH", "60", 1);
+      frost::AndroidSurfaceManager local(std::make_unique<TestBackend>(fast));
+      CHECK(local.reported_vsync_period_ns() == frost::AndroidSurfaceManager::kDefaultVsyncPeriodNs);  // before the window
+      CHECK(local.set_buffers_geometry(1280, 720, 1) == 0 && local.open_host_window());
+      CHECK(local.vsync_period_ns() == std::llround(1e9 / 165.0));
+      CHECK(local.reported_vsync_period_ns() == std::llround(1e9 / 60.0));
+      unsetenv("BIFROST_ANDROID_REPORTED_REFRESH");
+    }
+    {
+      setenv("BIFROST_ANDROID_REPORTED_REFRESH", "90", 1);
+      frost::AndroidSurfaceManager local(std::make_unique<TestBackend>(fast));
+      CHECK(local.set_buffers_geometry(1280, 720, 1) == 0 && local.open_host_window());
+      CHECK(local.vsync_period_ns() == std::llround(1e9 / 165.0));
+      CHECK(local.reported_vsync_period_ns() == std::llround(1e9 / 90.0));
+      unsetenv("BIFROST_ANDROID_REPORTED_REFRESH");
+    }
+    {
+      frost::AndroidSurfaceManager local(std::make_unique<TestBackend>(fast));
+      CHECK(local.set_buffers_geometry(1280, 720, 1) == 0 && local.open_host_window());
+      CHECK(local.reported_vsync_period_ns() == local.vsync_period_ns());                 // follows the clock by default
+    }
     unsetenv("BIFROST_ANDROID_REFRESH");
   }
   // The configured back key ([android] back_key) arrives as KEYCODE_BACK;

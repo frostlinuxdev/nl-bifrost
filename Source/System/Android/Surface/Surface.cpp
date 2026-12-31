@@ -118,9 +118,15 @@ bool AndroidSurfaceManager::open_host_window() {
     natural_height_ = height_;
     // The display clock runs at the rate of the display the window opened on (or the Frame rate setting), before
     // the app's first frame and before the managed framework reads the period (op 30).
-    vsync_period_ns_.store(display_refresh::period_ns(window_backend_->display_refresh_hz(),
-                                                      display_refresh::parse(std::getenv("BIFROST_ANDROID_REFRESH"))),
-                           std::memory_order_relaxed);
+    const int64_t vsync_period_ns = display_refresh::period_ns(window_backend_->display_refresh_hz(),
+                                                               display_refresh::parse(std::getenv("BIFROST_ANDROID_REFRESH")));
+    vsync_period_ns_.store(vsync_period_ns, std::memory_order_relaxed);
+    // The refresh rate Android APIs report can be fixed independently of the clock that paces frames (and ticks
+    // Choreographer), for a game that chooses its frame interval in whole multiples of the reported rate. Unset,
+    // "display" or an invalid value follows the clock.
+    const int32_t reported_hz = display_refresh::parse(std::getenv("BIFROST_ANDROID_REPORTED_REFRESH"));
+    reported_vsync_period_ns_.store(reported_hz > 0 ? display_refresh::period_ns(0, reported_hz) : vsync_period_ns,
+                                    std::memory_order_relaxed);
     const char* clipboard = std::getenv("BIFROST_ANDROID_CLIPBOARD");
     clipboard_shared_.store(!clipboard || std::strcmp(clipboard, "0") != 0);
     window_open_ = true;

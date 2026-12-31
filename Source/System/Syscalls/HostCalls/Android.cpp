@@ -273,6 +273,10 @@ int64_t syscall_android_launcher(Emulator& emu, CPU& cpu, uint64_t num) {
                 if (!manager.ready()) { ret_host(-ENODEV); return 0; }
                 ret_host(static_cast<uint64_t>(manager.vsync_period_ns()));
             }
+            else if (cpu.regs[0] == 1043) { // The refresh period reported to Android APIs.
+                if (!manager.ready()) { ret_host(-ENODEV); return 0; }
+                ret_host(static_cast<uint64_t>(manager.reported_vsync_period_ns()));
+            }
             else if (cpu.regs[0] == 31) { // Managed clipboard: new desktop text into x1 (x2 bytes); its length, 0 none.
                 if (cpu.regs[2] < BIFROST_WINDOW_CLIPBOARD_MAX) { ret_host(-EINVAL); return 0; }
                 try { emu.mem().check_access(cpu.regs[1], BIFROST_WINDOW_CLIPBOARD_MAX, Memory::GUEST_PROT_WRITE); }

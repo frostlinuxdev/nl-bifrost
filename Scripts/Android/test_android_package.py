@@ -723,6 +723,21 @@ class LauncherArgumentTests(unittest.TestCase):
         surface = (ROOT / "Source/System/Android/Surface/Surface.cpp").read_text()
         self.assertIn('"BIFROST_ANDROID_REFRESH"', surface)                                 # the host's display clock reads it
 
+    def test_the_reported_refresh_setting_is_separate_from_the_display_clock(self):
+        from android_settings import KEYS, WINDOW_ENVIRONMENT, launch_changes, parse, valid_default
+        self.assertIn("reported_refresh", KEYS)
+        self.assertEqual([parse("reported_refresh", x) for x in ("display", "60")], ["display", "60"])
+        for bad in ("", "120", "60hz", "Display"):
+            with self.assertRaises(ValueError):
+                parse("reported_refresh", bad)
+        self.assertEqual(launch_changes({"reported_refresh": "display"}), ([], {}))
+        self.assertEqual(launch_changes({"reported_refresh": "60"}), ([], {"BIFROST_ANDROID_REPORTED_REFRESH": "60"}))
+        self.assertIn("BIFROST_ANDROID_REPORTED_REFRESH", WINDOW_ENVIRONMENT)              # not passed to a sign-in window
+        self.assertTrue(valid_default("reported_refresh", "60"))
+        surface = (ROOT / "Source/System/Android/Surface/Surface.cpp").read_text()
+        self.assertIn('"BIFROST_ANDROID_REPORTED_REFRESH"', surface)
+        self.assertIn("reported_vsync_period_ns", surface)
+
     def test_the_resolution_setting_reaches_the_host_and_the_guest(self):
         import android_managed
         from android_settings import KEYS, launch_changes, parse
@@ -2865,7 +2880,7 @@ class LauncherLibraryTests(unittest.TestCase):
         self.assertTrue(dialog.width() < window.width() and dialog.height() < window.height())
         rows = {row.name.text(): row for row in dialog.pad_rows}
         self.assertEqual(self.row(), "Window")                                           # the first row has the focus
-        for _ in range(5): self.press(window, pads.DPAD_DOWN)
+        for _ in range(6): self.press(window, pads.DPAD_DOWN)
         self.assertEqual(self.row(), "Back key")
         before = dialog.back.currentIndex()
         self.press(window, pads.DPAD_RIGHT)
