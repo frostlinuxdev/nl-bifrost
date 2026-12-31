@@ -558,8 +558,10 @@ UNIT_TESTS=(
     "test_orphan_ppid|Tests/Unit/test_orphan_ppid.elf init||15|test_orphan_ppid: ALL PASS"
     # /proc/<pid>/status of a debugger-registered task is a complete status file.
     "test_proc_pid_status|Tests/Unit/test_proc_pid_status.elf||10|test_proc_pid_status: ALL PASS"
-    # /proc/<pid>/task of a forked child lists its guest threads, each with its status and comm.
+    # /proc/<pid>/stat, comm and task of a forked child: its own guest threads, names and parent.
     "test_proc_child_task|Tests/Unit/test_proc_child_task.elf||10|test_proc_child_task: ALL PASS"
+    # File owners and the shared data folders as an Android app sees them (its own scratch root).
+    "test_android_file_identity|Scripts/Testing/test_android_file_identity.sh||20|test_android_file_identity: ALL PASS|HOST_JIT"
     # Guest ptrace ownership, blocked-parent attach, regsets and stepping.
     "test_ptrace|Tests/Unit/test_ptrace.elf||30|ALL PASS"
     # exit_group / fatal default signals from any thread end the process;

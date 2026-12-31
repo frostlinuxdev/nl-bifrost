@@ -30,6 +30,12 @@ Older releases are in the archive, unchanged: [2.0.0-alpha.2](../archive/CHANGEL
   it had confirmed holding it, and Android then ended that program.
 - **Android apps that ask for more memory get it.** An app can ask for a larger limit for its Java memory (`largeHeap`). Bifrost ignored that
   and kept the usual 192 MB; such an app now gets 512 MB.
+- **Android apps see themselves as the owner of their files.** A file's owner was the Linux user running Bifrost, which an app that checks its
+  own files does not expect.
+- **An app that asks whether it may list or change the folders holding every app's data is told no**, as on a phone. The answer was yes,
+  because the Linux user owns them. An app's own folder is unaffected.
+- **A program sees more about a process it started.** `/proc/<pid>/stat` and `/proc/<pid>/comm` of its own child and that child's threads
+  exist, with the names the threads gave themselves, and a thread can read its own `status`.
 
 ## [2.6.1] — The Japanese Umamusume is playable (2026-12-29)
 

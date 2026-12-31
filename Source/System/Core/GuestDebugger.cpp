@@ -652,6 +652,14 @@ void GuestDebugger::set_dumpable(int value) {
     for (unsigned i = 0; i < d.shared->count; ++i)
         if (d.shared->tasks[i].host_pid == ::getpid()) d.shared->tasks[i].dumpable = value;
 }
+// The family reads a task's name here, so a rename after registration has to reach it.
+void GuestDebugger::renamed(int tid, const std::string& name) {
+    auto& d = *impl_; Lock lock(d.shared);
+    for (unsigned i = 0; i < d.shared->count; ++i) {
+        auto& t = d.shared->tasks[i];
+        if (t.host_pid == ::getpid() && t.tid == tid && t.state != kExited) snprintf(t.name, sizeof(t.name), "%s", name.c_str());
+    }
+}
 bool GuestDebugger::has_tracees(int selector) const {
     auto& d = *impl_; Lock lock(d.shared);
     for (unsigned i = 0; i < d.shared->count; ++i) {
@@ -805,7 +813,7 @@ bool GuestDebugger::status(int tid, std::string& text, int pid) const {
     if (!t || t->state == kExited) return false;
     text = "Name:\t" + std::string(t->name) + "\nState:\t" + (t->state == kStopped ? "t (tracing stop)" : "R (running)") +
         "\nTgid:\t" + std::to_string(t->pid) + "\nPid:\t" + std::to_string(t->tid) +
-        "\nPPid:\t" + std::to_string(t->parent) + "\nTracerPid:\t" + std::to_string(t->tracer_pid) + "\n";
+        "\nPPid:\t" + std::to_string(t->parent) + "\nTracerPid:\t" + std::to_string(t->tracer_tid) + "\n";
     if (t->host_pid != ::getpid()) {  // the caller fills in its own count
         unsigned threads = 0;
         for (unsigned i = 0; i < d.shared->count; ++i) {

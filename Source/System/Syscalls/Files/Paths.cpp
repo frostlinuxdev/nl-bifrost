@@ -32,7 +32,7 @@ namespace arm64emu {
 // AT_EMPTY_PATH). Under BIFROST_ROOT the path resolves once, confined,
 // and the check runs on that exact file through its /proc magic link.
 // Returns 0 or -errno.
-static int access_guest_path(int hfd, const std::string& guest, int mode, int flags) {
+static int access_guest_path(Emulator& emu, int hfd, const std::string& guest, int mode, int flags) {
     if (Yggdrasil::path_confined(hfd, guest)) {
         if ((mode & ~7) || (flags & ~(AT_EACCESS | AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH)))
             return -EINVAL;
@@ -44,6 +44,24 @@ static int access_guest_path(int hfd, const std::string& guest, int mode, int fl
         if ((mode & W_OK) && Yggdrasil::readonly_fd(target.fd) && ::fstat(target.fd, &st) == 0 &&
             (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode)))
             return -EROFS;
+        // Android's shared data directories belong to system, not to the app.
+        // Host files are owned by the emulator account, so the host's access()
+        // would wrongly grant the app owner permissions there. Enforce the
+        // Android identity for the per-user data roots (their children, such as
+        // the app's own package directory, remain app-accessible).
+        std::string p = guest;
+        while (p.size() > 1 && p.back() == '/') p.pop_back();
+        const bool shared_data_root = p == "/data" || p == "/data/user" ||
+            p == "/data/user/0" || p == "/data/data";
+        if (emu.android_runtime() && shared_data_root && ::fstat(target.fd, &st) == 0) {
+            // These directories are system-owned on Android (UID 1000), so
+            // an app only gets the world permission bits.
+            const mode_t perms = st.st_mode & 7;
+            if (((mode & R_OK) && !(perms & 4)) || ((mode & W_OK) && !(perms & 2)) ||
+                ((mode & X_OK) && !(perms & 1)))
+                return -EACCES;
+            return 0;
+        }
         return ::faccessat(AT_FDCWD, Yggdrasil::proc_fd_path(target.fd).c_str(), mode,
                            flags & AT_EACCESS) < 0 ? -errno : 0;
     }
@@ -178,7 +196,7 @@ int64_t syscall_fs_paths(Emulator& emu, CPU& cpu, uint64_t num) {
             if (hfd == -1 && static_cast<int64_t>(a0) != -100) {
                 ret_err(EBADF); return 0;
             }
-            int r = access_guest_path(hfd, path, static_cast<int>(a2), static_cast<int>(a3));
+            int r = access_guest_path(emu, hfd, path, static_cast<int>(a2), static_cast<int>(a3));
             if (r < 0) { ret_host(r); return 0; }
             ret_host(0);
             return 0;
@@ -492,7 +510,7 @@ int64_t syscall_fs_paths(Emulator& emu, CPU& cpu, uint64_t num) {
             if (hfd == -1 && static_cast<int64_t>(a0) != -100) {
                 ret_err(EBADF); return 0;
             }
-            int r = access_guest_path(hfd, raw_path, static_cast<int>(a2), 0);
+            int r = access_guest_path(emu, hfd, raw_path, static_cast<int>(a2), 0);
             if (r < 0) { ret_host(r); return 0; }
             ret_host(r);
             return 0;

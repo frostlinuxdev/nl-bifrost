@@ -49,6 +49,15 @@ static int stat_guest_path(int hfd, const std::string& raw_path, int flags,
     const int dir = !path.empty() && path[0] == '/' ? AT_FDCWD : hfd;
     return ::fstatat(dir, path.c_str(), st, flags) < 0 ? -errno : 0;
 }
+// Host files in the Android rootfs are owned by the host account. Android
+// gives an app's private files its own UID; framework checks such as ART's
+// DexFile optimized-directory check compare st_uid with Process.myUid().
+// Present host-owned files as the running Android identity so the two agree.
+static void android_stat_identity(Emulator& emu, struct stat* st) {
+    if (!emu.android_runtime()) return;
+    if (st->st_uid == static_cast<uid_t>(::getuid())) st->st_uid = emu.vfs().process_uid();
+    if (st->st_gid == static_cast<gid_t>(::getgid())) st->st_gid = emu.vfs().process_gid();
+}
 // procfs has no blocks or inodes to count.
 static struct statfs procfs_statfs() {
     struct statfs sfs{};
@@ -92,6 +101,7 @@ int64_t syscall_fs_metadata(Emulator& emu, CPU& cpu, uint64_t num) {
             if (!node) { cpu.regs[0] = static_cast<uint64_t>(static_cast<int64_t>(-EBADF)); return 0; }
             struct stat st{};
             int r = node->guest_stat(&st);
+            if (r >= 0) android_stat_identity(emu, &st);
             // Build AArch64 struct stat (128 bytes) — same layout as fstatat.
             uint8_t buf[128] = {0};
             if (r >= 0) {
@@ -195,6 +205,7 @@ int64_t syscall_fs_metadata(Emulator& emu, CPU& cpu, uint64_t num) {
                     static_cast<int>(a2) & (AT_SYMLINK_NOFOLLOW | AT_EMPTY_PATH), &st);
                 if (r < 0) { ret_host(r); return 0; }
             }
+            android_stat_identity(emu, &st);
             // Build statx structure (256 bytes), zero-initialized so all
             // __reserved fields and padding are correctly zero.
             uint8_t buf[256];
@@ -273,6 +284,7 @@ int64_t syscall_fs_metadata(Emulator& emu, CPU& cpu, uint64_t num) {
                     return 0;
                 }
             }
+            android_stat_identity(emu, &st);
             // Build the AArch64 struct stat (128 bytes):
             //   offset  0: st_dev     (8)
             //   offset  8: st_ino     (8)

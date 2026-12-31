@@ -30,6 +30,7 @@ public:
     void exited(CPU& cpu, int code, int signo = 0, bool group = false);
     void exec(CPU& cpu);
     void set_dumpable(int value);
+    void renamed(int tid, const std::string& name);
     bool has_tracees(int selector) const;
     // Guest processes of this fork family by pid: those in process group `pgid`, or all of them for -1.
     std::vector<int> group_members(int pgid) const;
