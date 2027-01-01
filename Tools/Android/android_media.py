@@ -37,11 +37,11 @@ IMAGE_SIZE = 1086466161
 IMAGE_SHA256 = "f13a0caafa4c936ffd79a361402c83591b25fc772bd22e57f44a11a5d706b855"
 # The same image cut down to what setup takes from it (android_pack.py), from a release of its own that every Bifrost
 # version can use. Setup downloads this one, and the whole image only when GitHub fails.
-PACK_REVISION = 3       # Nadare's pack has the system apps too, and a name that upstream's packs never have
+PACK_REVISION = 4       # Nadare's pack has the system apps too, and a name that upstream's packs never have
 PACK_NAME = f"android-15-files-nadare-{PACK_REVISION}.img.xz"
 PACK_URL = f"https://github.com/frostlinuxdev/nadare/releases/download/android-15-files/{PACK_NAME}"
-PACK_SIZE = 357429688
-PACK_SHA256 = "a4974951e1afb639a8233182702eea9b8cdd1a545548725bfc51910438928e7e"
+PACK_SIZE = 326482952
+PACK_SHA256 = "2945236a1c891660b87f8c714b091f963a064eb67f961c8c9a4dacd821cb79ee"
 CACHE_ENV = "BIFROST_MEDIA_CACHE"  # where the image is kept, when not the checkout's build/android-media-source
 MAX_SYSTEM_IMAGE = 8 << 30
 # The archive carries no NOTICE of its own; this is the provenance every bundle keeps.

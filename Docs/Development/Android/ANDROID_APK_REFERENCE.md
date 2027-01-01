@@ -830,7 +830,8 @@ python3 Tools/Android/android_pack.py   # needs mke2fs and xz; writes build/andr
 ```
 
 It runs the whole setup against the original image, notes every file it asks for, and copies those with Android's license
-list (`/system/etc/NOTICE.xml.gz`). Raise `PACK_REVISION`, enter the printed size and digest, and upload the new file beside
+list (`/system/etc/NOTICE.xml.gz`). The modules in `android_pack.TRIMMED` are cut down to the folders that setup takes from them,
+because the rest holds GPL 2 programs. Raise `PACK_REVISION`, enter the printed size and digest, and upload the new file beside
 the old one: published versions of Bifrost still ask for theirs. Publish that release with
 `gh release create --latest=false`, so that the update check and the download links keep finding Bifrost itself.
 

@@ -11,12 +11,14 @@ in android_media.py, raise PACK_REVISION, and upload the files to the pack's own
 """
 
 import argparse
+import io
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
 import android_framework
 import android_media
@@ -26,6 +28,11 @@ from android_media import ROOT, digest
 LICENSES = "/system/etc/NOTICE.xml.gz"
 # Read by the optional URI boot image (android_framework.build_uri_framework), which takes a compiler run to record.
 OPTIONAL = ("/system/etc/boot-image.prof", "/system/etc/dirty-image-objects")
+# Modules that hold GPL 2 programs: ethtool, and a Linux kernel with U-Boot. Setup takes only the folders below from a
+# module (android_framework.extract_mainline), so the pack has these modules without the rest.
+TRIMMED = ("com.android.tethering", "com.android.virt")
+TAKEN = ("javalib", "lib64")
+CHANGES = f"Changed for the Bifrost Android pack: only {' and '.join(TAKEN)} of the module are kept, and its signature is removed.\n"
 RECORDER = """#!/bin/sh
 [ "$1" = -R ] && printf '%s\\t%s\\n' "$3" "$2" >> "$BIFROST_PACK_LOG"
 exec "$BIFROST_PACK_DEBUGFS" "$@"
@@ -119,6 +126,32 @@ def make_filesystem(root, output):
                     str(blocks + blocks // 50 + 4096)], check=True, env={**os.environ, "SOURCE_DATE_EPOCH": str(EPOCH)})
 
 
+def trim_module(folder, name, work):
+    """Replace a module by an uncompressed one with only the folders that setup takes from it."""
+    source = next(path for path in (folder / f"{name}.apex", folder / f"{name}.capex") if path.is_file())
+    with tempfile.TemporaryDirectory(dir=work) as directory:
+        payload, tree, small = (Path(directory) / part for part in ("payload.img", "tree", "small.img"))
+        tree.mkdir()
+        data = source.read_bytes()
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            if source.suffix == ".capex":
+                data = package.read("original_apex")
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            payload.write_bytes(package.read("apex_payload.img"))
+            kept = {member: package.read(member) for member in package.namelist()
+                    if member != "apex_payload.img" and not member.startswith("META-INF/")}
+        for part in TAKEN:
+            debugfs(payload, f"rdump /{part} .", cwd=tree)
+            if not any((tree / part).glob("*")):
+                raise ValueError(f"{name} has no {part}")
+        make_filesystem(tree, small)
+        kept |= {"apex_payload.img": small.read_bytes(), "assets/CHANGES.txt": CHANGES.encode()}
+        source.unlink()
+        with zipfile.ZipFile(folder / f"{name}.apex", "w") as package:
+            for member in sorted(kept):
+                package.writestr(zipfile.ZipInfo(member, (2009, 1, 1, 0, 0, 0)), kept[member])
+
+
 def build(archive, output):
     for tool in ("debugfs", "mke2fs", "xz"):
         if not shutil.which(tool):
@@ -134,6 +167,8 @@ def build(archive, output):
         for tree in trees:
             (root / tree.strip("/")).parent.mkdir(parents=True, exist_ok=True)
             debugfs(image, f"rdump {tree} .", cwd=(root / tree.strip("/")).parent)
+        for name in TRIMMED:
+            trim_module(root / "system/apex", name, work)
         system = work / "pack.img"
         make_filesystem(root, system)
         # Fixed blocks, so that the number of threads does not change the result.
