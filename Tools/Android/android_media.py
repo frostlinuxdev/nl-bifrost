@@ -194,11 +194,16 @@ def media_cache():
     return Path(override).expanduser() if override else ROOT / "build/android-media-source"
 
 
+def is_pinned(archive, size, sha256):
+    """Whether this file is there and is the pinned one."""
+    return archive.is_file() and archive.stat().st_size == size and digest(archive) == sha256
+
+
 def original_archive(archive=None):
-    """The whole pinned image: `archive`, or the one in the cache, downloaded when it is not there."""
+    """The whole pinned image: `archive`, or the one in the cache, downloaded when it is not there or is another file."""
     if archive is None:
         archive = media_cache() / f"{SOURCE}.img.gz"
-        if not archive.exists():
+        if not is_pinned(archive, IMAGE_SIZE, IMAGE_SHA256):
             download_progress.announce(f"Downloading Android ({IMAGE_SIZE / 1e9:.1f} GB)")
             # An interrupted download keeps its ranges in .img.gz.part.N and is resumed by the next run.
             download_progress.fetch_ranges(MIRRORS, archive, "LineageOS 22.2 system image", IMAGE_SIZE,
@@ -208,22 +213,30 @@ def original_archive(archive=None):
 
 
 def image_archive(archive):
-    """A checked archive to provision from: `archive`, the pack or the whole image in the cache, or a new download."""
+    """A checked archive to provision from: `archive`, the pack or the whole image in the cache, or a new download.
+
+    A wrong file in the cache (damaged, or another build's pack of the same name) is replaced; a wrong `archive` is refused."""
     if archive is None:
         cache = media_cache()
         cache.mkdir(parents=True, exist_ok=True)
-        pack = cache / PACK_NAME
-        if not pack.exists() and not (cache / f"{SOURCE}.img.gz").exists():
-            download_progress.announce(f"Downloading Android ({PACK_SIZE / 1e6:.0f} MB)")
-            try:
-                download_progress.fetch_ranges([PACK_URL], pack, "Android files", PACK_SIZE,
-                                               check=download_progress.sha256_check(PACK_SHA256, "Android files"))
-            except (OSError, ValueError, http.client.HTTPException) as error:
-                print(f"The Android files could not be downloaded from GitHub ({error}); taking the whole image instead",
-                      flush=True)
-        archive = pack if pack.exists() else original_archive()
+        pack, whole = cache / PACK_NAME, cache / f"{SOURCE}.img.gz"
+        if pack.exists() or whole.exists():
+            download_progress.announce("Checking the Android download")
+        if is_pinned(pack, PACK_SIZE, PACK_SHA256):
+            return pack
+        if is_pinned(whole, IMAGE_SIZE, IMAGE_SHA256):
+            return whole
+        download_progress.announce(f"Downloading Android ({PACK_SIZE / 1e6:.0f} MB)")
+        try:
+            download_progress.fetch_ranges([PACK_URL], pack, "Android files", PACK_SIZE,
+                                           check=download_progress.sha256_check(PACK_SHA256, "Android files"))
+            archive = pack
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            print(f"The Android files could not be downloaded from GitHub ({error}); taking the whole image instead",
+                  flush=True)
+            archive = original_archive()
     download_progress.announce("Checking the Android download")
-    if (archive.stat().st_size, digest(archive)) not in ((PACK_SIZE, PACK_SHA256), (IMAGE_SIZE, IMAGE_SHA256)):
+    if not (is_pinned(archive, PACK_SIZE, PACK_SHA256) or is_pinned(archive, IMAGE_SIZE, IMAGE_SHA256)):
         raise ValueError("Pinned LineageOS image SHA-256 mismatch")
     return archive
 

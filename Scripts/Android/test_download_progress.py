@@ -467,10 +467,29 @@ class AndroidPackTests(unittest.TestCase):
         self.whole.write_bytes(b"the whole image")
         self.assertEqual((android_media.image_archive(None), self.asked), (self.whole, []))
 
-    def test_a_changed_archive_is_refused(self):
+    def test_a_wrong_file_in_the_cache_is_downloaded_again(self):
+        # Another build's pack can have this one's name.
+        self.pack.write_bytes(b"another build's pack")
+        self.assertEqual((android_media.image_archive(None), self.asked), (self.pack, ["github.com"]))
+        self.assertEqual(self.pack.read_bytes(), b"pack")
+
+    def test_wrong_files_in_the_cache_are_not_used_when_github_fails(self):
+        self.github = False
+        self.pack.write_bytes(b"pact")
+        self.whole.write_bytes(b"the wrong image")
+        self.assertEqual(android_media.image_archive(None), self.whole)
+        self.assertEqual(self.whole.read_bytes(), b"the whole image")
+
+    def test_a_good_whole_image_is_used_beside_a_wrong_pack(self):
+        self.pack.write_bytes(b"pact")
+        self.whole.write_bytes(b"the whole image")
+        self.assertEqual((android_media.image_archive(None), self.asked), (self.whole, []))
+
+    def test_a_changed_archive_that_was_given_is_refused(self):
         self.pack.write_bytes(b"pact")
         with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-            android_media.image_archive(None)
+            android_media.image_archive(self.pack)
+        self.assertEqual((self.pack.read_bytes(), self.asked), (b"pact", []))
 
 
 if __name__ == "__main__":
