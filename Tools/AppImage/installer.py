@@ -660,7 +660,7 @@ def window(args):
     icon = QIcon(str(APPDIR / "bifrost-emu-icon.svg"))
     application.setWindowIcon(icon)
     root = Window()
-    root.setWindowTitle(f"Bifrost {VERSION} installer")
+    root.setWindowTitle(f"Bifrost {VERSION} (Nadare build) installer")
     dark = root.palette().window().color().lightness() < 128
     accent, tint, muted, edge = (("#8de2cf", "#203d39", "#bdc9c8", "#586463") if dark else
                                  ("#21665e", "#e4f3ed", "#536360", "#bfcac6"))

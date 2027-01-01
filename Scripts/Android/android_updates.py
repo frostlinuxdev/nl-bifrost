@@ -22,12 +22,17 @@ import android_pairing
 PROJECT = "https://github.com/sloppyman2567/bifrost-emu"
 RELEASES = PROJECT + "/releases"
 API_RELEASES = "https://api.github.com/repos/sloppyman2567/bifrost-emu/releases?per_page=100"
+# This build carries Nadare's changes, and the official installer would replace it with a build that lacks them. So it
+# asks GitHub for nothing and offers no installer; Nadare installs the next build. False: check the official releases.
+NADARE_BUILD = True
+NADARE_NOTE = "This is the Nadare build of Bifrost. Nadare updates it, so Asgard doesn't look for updates itself."
 GUIDE = "https://sloppyman2567.github.io/bifrost-emu/install/#update"
 APPIMAGE_RECORD = "share/bifrost/appimage-install.json"
 ASGARD_TREE = "share/bifrost/asgard"
 SHA = r"[0-9a-f]{64}"
 VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})"
-                     r"(?:-(alpha|beta|rc)(?:\.(0|[1-9][0-9]{0,8}))?)?")
+                     r"(?:-(alpha|beta|rc)(?:\.(0|[1-9][0-9]{0,8}))?)?"
+                     r"(?:-[1-9][0-9]{0,3})?")      # which Nadare build of that version (2.8.2-1); it does not order releases
 MAX_INSTALLER = 1024 * 1024 * 1024
 MAX_RELEASES = 4 * 1024 * 1024
 CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
@@ -246,6 +251,8 @@ def open_url(url):
 
 def check(root, fetch=open_url, cancel=None, installed=None):
     install = inspect_install(root)
+    if NADARE_BUILD:
+        return Status(install, install.version or "", RELEASES, note=NADARE_NOTE)
     try:
         deadline = time.monotonic() + 20
         data = bytearray()
@@ -450,6 +457,8 @@ def dialog(parent, root, blocker, installing=lambda is_open: None, installed=Non
     for button in (releases, guide, download_button, run):
         button.setAutoDefault(False)
     close = QPushButton("Close"); buttons.addWidget(close); close.setDefault(True); close.setFocus()
+    if NADARE_BUILD:
+        releases.hide(); guide.hide()      # both lead to the official installer
     current = None
     path = None
     task = None
@@ -522,7 +531,7 @@ def dialog(parent, root, blocker, installing=lambda is_open: None, installed=Non
             prefix = f"\nInstallation: {current.install.prefix}." if current.install.prefix else ""
             if current.install.kind == "source" and current.install.revision:
                 prefix += f" Build: {current.install.revision}."
-            directions = "" if current.asset or current.latest else "\n\n" + current.install.directions
+            directions = "" if current.asset or current.latest or NADARE_BUILD else "\n\n" + current.install.directions
             message.setText(current.note + prefix + directions)
             download_button.setVisible(current.asset is not None)
         else:
@@ -555,7 +564,7 @@ def dialog(parent, root, blocker, installing=lambda is_open: None, installed=Non
     guide.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GUIDE)))
     download_button.clicked.connect(start_download); run.clicked.connect(start_installer); close.clicked.connect(window.reject)
     timer = QTimer(window); timer.timeout.connect(tick); timer.start(80)
-    message.setText("Checking GitHub for a published release…")
+    message.setText(NADARE_NOTE if NADARE_BUILD else "Checking GitHub for a published release…")
     work("check", lambda: check(root, cancel=cancel, installed=installed))
     window.exec()
     timer.stop(); cancel.set()

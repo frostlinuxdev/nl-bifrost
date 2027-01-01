@@ -28,6 +28,7 @@ def release(version="2.1.0", **overrides):
 
 class UpdateTests(unittest.TestCase):
     def setUp(self):
+        official = patch.object(update, "NADARE_BUILD", False); official.start(); self.addCleanup(official.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name).resolve()
@@ -65,6 +66,12 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(update.inspect_install(self.tree, home=self.home).kind, "unknown")
         self.write(self.tree / ".asgard-install", b'{"complete":true,"format":1,"source_revision":"aabbccdd"}')
         self.assertEqual(update.inspect_install(self.tree, home=self.home).kind, "source")
+
+    def test_a_version_may_end_in_nadares_build_number(self):
+        self.assertEqual(update.version_key("2.6.1-1"), update.version_key("2.6.1"))
+        self.assertEqual(update.version_key("2.7.0-rc.1-12"), update.version_key("2.7.0-rc.1"))
+        for wrong in ("2.6.1-0", "2.6.1-01", "2.6.1-", "2.6.1-1-1", "2.6.1-x"):
+            self.assertIsNone(update.version_key(wrong), wrong)
 
     def test_unsupported_layouts_never_offer_installer(self):
         for path, kind in [("/usr/local/share/bifrost/asgard", "system"),
@@ -131,6 +138,14 @@ class UpdateTests(unittest.TestCase):
             fetch = Mock(return_value=io.BytesIO(json.dumps([release()]).encode()))
             self.assertEqual(update.check(self.tree, fetch=fetch).asset.sha, SHA)
             fetch.assert_called_once_with(update.API_RELEASES)
+
+    def test_the_nadare_build_never_offers_the_official_installer(self):
+        fetch = Mock(return_value=io.BytesIO(json.dumps([release("99.0.0")]).encode()))
+        with patch.object(update, "NADARE_BUILD", True), patch.object(update, "inspect_install", return_value=self.base):
+            status = update.check(self.tree, fetch=fetch)
+        fetch.assert_not_called()
+        self.assertEqual((status.version, status.asset, status.note), ("2.0.0", None, update.NADARE_NOTE))
+        self.assertIn("Nadare", status.note)
 
     def test_redirect_must_remain_on_github_asset_cdn(self):
         handler = update.ReleaseRedirect()
@@ -270,6 +285,29 @@ class UpdateTests(unittest.TestCase):
 
 
 class UpdateDialogTests(unittest.TestCase):
+    def setUp(self):
+        official = patch.object(update, "NADARE_BUILD", False); official.start(); self.addCleanup(official.stop)
+
+    def test_the_nadare_build_only_says_who_updates_it(self):
+        from qt_binding.QtCore import QTimer
+        from qt_binding.QtWidgets import QLabel, QPushButton
+        parent, seen = self.visible_parent(), []
+        root = Path("/home/fixture/local/share/bifrost/asgard")
+        def look():
+            window = self.application.activeModalWidget()
+            text = window.findChildren(QLabel)[0].text() if window else ""
+            buttons = [button.text() for button in window.findChildren(QPushButton) if button.isVisible()] if window else []
+            if update.NADARE_NOTE not in text or "Cancel" in buttons:      # the look at the installation isn't over
+                QTimer.singleShot(20, look); return
+            seen.append((text, buttons))
+            window.reject()
+        with patch.object(update, "NADARE_BUILD", True), \
+                patch.object(update, "inspect_install", return_value=update.Install("appimage", root.parents[2], "2.0.0")):
+            QTimer.singleShot(20, look)
+            self.assertFalse(update.dialog(parent, root, lambda: None))
+        self.assertEqual(seen[0][1], ["Close"])
+        self.assertNotIn("official release", seen[0][0])
+
     @classmethod
     def setUpClass(cls):
         try:
