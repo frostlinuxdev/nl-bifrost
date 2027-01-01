@@ -155,11 +155,11 @@ int main() {
     unsetenv("BIFROST_TEST_SDL_CLIPBOARD");
     unsetenv("BIFROST_TEST_SDL_EVENT");
   }
-  // The left button is still down from above: a wheel step is not a pinch then.
+  // The left button is still down from above: a wheel step is ignored while a press is held.
   setenv("BIFROST_TEST_SDL_EVENT", "gesture-wheel-held:1", 1);
   CHECK(first->poll(event) == 0 && event.type == 0);
-  // Gestures arrive as synthetic fingers around the cursor, in order, whatever else is polled. The window is 1600x1200
-  // pixels (2x), the cursor at (800, 600), the fingers 0.20 of the smaller side (240 px) apart before the step.
+  // The wheel is a native scroll event: position at the cursor and Android AXIS_HSCROLL/AXIS_VSCROLL values.
+  // The window is 1600x1200 pixels (2x), so the cursor at desktop (400, 300) is app pixel (800, 600).
   const int32_t kA = 0x7ffffff0, kB = 0x7ffffff1;
   auto near = [](float a, float b) { return a - b < 0.5f && b - a < 0.5f; };
   auto next = [&](const char *mode) { setenv("BIFROST_TEST_SDL_EVENT", mode, 1); return first->poll(event); };
@@ -167,32 +167,26 @@ int main() {
     return first->poll(event) == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == finger &&
            event.action == action && near(event.x, x) && near(event.y, y);
   };
-  CHECK(next("gesture-left-up") == 1 && event.action == 1);
-  CHECK(next("gesture-wheel:1") == 1 && event.pointer_id == kA && event.action == 0 && near(event.x, 680));
-  CHECK(step(kB, 0, 920, 600) && step(kA, 2, 665.6f, 600) && step(kB, 2, 934.4f, 600));
+  CHECK(next("gesture-left-up") == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == 0 &&
+        event.action == 1 && near(event.x, 20) && near(event.y, 40));
+  CHECK(next("gesture-wheel:1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.x, 800) && near(event.y, 600) && near(event.scroll_x, 0) && near(event.scroll_y, 1));
   CHECK(first->poll(event) == 0);
-  // The fingers lift once the wheel has been quiet for a moment, the second one first.
-  usleep(250000);
-  CHECK(step(kB, 1, 934.4f, 600) && step(kA, 1, 665.6f, 600) && first->poll(event) == 0);
-  // A natural-scrolling (flipped) wheel zooms the same way for the same physical motion: its values are negated.
-  CHECK(next("gesture-wheel-flipped:-1") == 1 && event.pointer_id == kA && event.action == 0);
-  CHECK(step(kB, 0, 920, 600) && step(kA, 2, 665.6f, 600) && step(kB, 2, 934.4f, 600));
-  // A button press lifts them before its own event is delivered.
-  CHECK(next("gesture-left-down") == 1 && event.pointer_id == kB && event.action == 1 && near(event.x, 934.4f));
-  CHECK(step(kA, 1, 665.6f, 600));
-  CHECK(first->poll(event) == 1 && event.pointer_id == 0 && event.action == 0 && near(event.x, 20));
-  CHECK(next("gesture-left-up") == 1 && event.pointer_id == 0 && event.action == 1);
-  // Shift pans: the wheel moves both fingers 0.05 of the smaller side (60 px) per step, content following the wheel.
+  // Natural scrolling keeps the physical direction (flipped -1 becomes +1 up), as before.
+  CHECK(next("gesture-wheel-flipped:-1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.scroll_x, 0) && near(event.scroll_y, 1));
+  CHECK(next("gesture-wheel:-1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.scroll_x, 0) && near(event.scroll_y, -1));
+  // Shift+wheel becomes horizontal scroll (wheel up scrolls left, down scrolls right), not a touch pan.
   setenv("BIFROST_TEST_SDL_SHIFT", "1", 1);
-  CHECK(next("gesture-wheel-pan:1") == 1 && event.pointer_id == kA && event.action == 0);
-  CHECK(step(kB, 0, 920, 600) && step(kA, 2, 680, 660) && step(kB, 2, 920, 660));
+  CHECK(next("gesture-wheel:1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.scroll_x, -1) && near(event.scroll_y, 0));
   unsetenv("BIFROST_TEST_SDL_SHIFT");
-  // Another kind of event ends it at once.
-  CHECK(next("gesture-left-down") == 1 && event.action == 1 && event.pointer_id == kB);
-  CHECK(step(kA, 1, 680, 660));
-  CHECK(first->poll(event) == 1 && event.pointer_id == 0 && event.action == 0);
-  CHECK(next("gesture-left-up") == 1 && event.action == 1);
-  // A held middle button drags both fingers with the cursor (hover moves are not reported while it does).
+  CHECK(next("gesture-left-down") == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == 0 &&
+        event.action == 0 && near(event.x, 20) && near(event.y, 40));
+  CHECK(next("gesture-left-up") == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == 0 &&
+        event.action == 1 && near(event.x, 20) && near(event.y, 40));
+  // A held middle button still drags two synthetic fingers with the cursor (hover moves are not reported while it does).
   CHECK(next("gesture-middle-down") == 1 && event.pointer_id == kA && event.action == 0);
   CHECK(step(kB, 0, 920, 600));
   CHECK(next("gesture-move-held") == 1 && event.pointer_id == kA && event.action == 2 && near(event.x, 700) && near(event.y, 620));
@@ -249,19 +243,18 @@ int main() {
   unsetenv("BIFROST_TEST_SDL_ASPECT_FAIL");
   CHECK(first->set_orientation(0) == 0);
   first.reset();
-  // Wheel anchors in the black bars are not clipped into the app. The 2x window is 1600x1200 pixels;
+  // Wheel steps in the black bars are ignored rather than clipped into the app. The 2x window is 1600x1200 pixels;
   // the 600x1200 portrait panel fills x in [250,550) in desktop units.
   first = frost::make_sdl_android_window_backend();
   CHECK(first->open("letterboxed wheel", 800, 600) == 0 && first->set_fixed_size(600, 1200) == 0);
   CHECK(next("gesture-wheel-at:249,300,0,1") == 0 && event.type == 0);
   CHECK(next("gesture-wheel-at:550,300,1,0") == 0 && event.type == 0);
-  CHECK(next("gesture-wheel-at:400,300,0,1") == 1 && event.pointer_id == kA && event.action == 0);
-  CHECK(step(kB, 0, 360, 600) && step(kA, 2, 232.8f, 600) && step(kB, 2, 367.2f, 600));
-  // Going over the bar neither moves the existing pair nor skips its normal idle releases.
+  CHECK(next("gesture-wheel-at:400,300,0,1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.x, 300) && near(event.y, 600) && near(event.scroll_y, 1));
+  // Going over the bar changes nothing and anchors the next step at the panel edge.
   CHECK(next("gesture-wheel-at:0,300,0,1") == 0 && event.type == 0);
-  usleep(250000);
-  CHECK(step(kB, 1, 367.2f, 600) && step(kA, 1, 232.8f, 600) && first->poll(event) == 0);
-  CHECK(next("gesture-wheel-at:250,300,0,1") == 1 && event.pointer_id == kA && event.action == 0);
+  CHECK(next("gesture-wheel-at:250,300,0,1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.x, 0) && near(event.y, 600) && near(event.scroll_y, 1));
   first.reset();
   // A 1600x600 landscape panel has upper and lower bars instead, at a different desktop scale.
   first = frost::make_sdl_android_window_backend();
@@ -270,11 +263,75 @@ int main() {
   setenv("BIFROST_TEST_SDL_SHIFT", "1", 1);
   CHECK(next("gesture-wheel-at:800,299,0,1") == 0 && event.type == 0);
   CHECK(next("gesture-wheel-at:800,900,0,1") == 0 && event.type == 0);
-  CHECK(next("gesture-wheel-at:800,600,0,1") == 1 && event.pointer_id == kA && event.action == 0);
-  CHECK(step(kB, 0, 860, 300) && step(kA, 2, 740, 330) && step(kB, 2, 860, 330));
+  CHECK(next("gesture-wheel-at:800,600,0,1") == 1 && event.type == BIFROST_WINDOW_SCROLL &&
+        near(event.scroll_x, -1) && near(event.scroll_y, 0));
   unsetenv("BIFROST_TEST_SDL_SHIFT");
   unsetenv("BIFROST_TEST_SDL_EVENT");
   first.reset();
+  // A fixed Window size setting pins the opening size and leaves the remembered size file alone.
+  {
+    char state[] = "/tmp/bifrost-window-preset-XXXXXX";
+    int state_fd = mkstemp(state);
+    CHECK(state_fd >= 0);
+    close(state_fd);
+    std::ofstream(state, std::ios::trunc) << "640 480\n";
+    setenv("BIFROST_ANDROID_WINDOW_STATE", state, 1);
+    setenv("BIFROST_ANDROID_WINDOW_SIZE", "1280x720", 1);
+    auto preset = frost::make_sdl_android_window_backend();
+    CHECK(preset->open("preset window", 800, 600) == 0);
+    CHECK(preset->pixel_size(pixel_w, pixel_h) && pixel_w == 2560 && pixel_h == 1440);
+    preset.reset();
+    unsetenv("BIFROST_ANDROID_WINDOW_SIZE");
+    unsetenv("BIFROST_ANDROID_WINDOW_STATE");
+    CHECK(contents(state) == "640 480\n");
+    unlink(state);
+  }
+  // Lock window size creates a non-resizable window; app orientation cannot resize the host window.
+  {
+    std::ofstream(log, std::ios::trunc).close();
+    setenv("BIFROST_ANDROID_WINDOW_SIZE", "1280x720", 1);
+    setenv("BIFROST_ANDROID_WINDOW_LOCKED", "1", 1);
+    auto locked = frost::make_sdl_android_window_backend();
+    CHECK(locked->open("locked window", 800, 600) == 0);
+    CHECK(contents(log).find("window-fixed\n") != std::string::npos);
+    CHECK(locked->pixel_size(pixel_w, pixel_h) && pixel_w == 2560 && pixel_h == 1440);
+    CHECK(locked->set_orientation(1) == 0);
+    CHECK(contents(log).find("host-resize") == std::string::npos);
+    locked.reset();
+    unsetenv("BIFROST_ANDROID_WINDOW_LOCKED");
+    unsetenv("BIFROST_ANDROID_WINDOW_SIZE");
+  }
+  // Touch wheel mode turns a wheel step into one smooth finger swipe (3x in this test).
+  {
+    setenv("BIFROST_ANDROID_WHEEL_MODE", "touch", 1);
+    setenv("BIFROST_ANDROID_SCROLL_SPEED", "3", 1);
+    auto touch = frost::make_sdl_android_window_backend();
+    CHECK(touch->open("touch wheel", 800, 600) == 0);
+    setenv("BIFROST_TEST_SDL_EVENT", "gesture-wheel-at:400,300,0,1.00", 1);
+    CHECK(touch->poll(event) == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == kA &&
+          event.action == 0 && near(event.x, 800) && near(event.y, 600));
+    bool moved = false, up = false;
+    for (int i = 0; i < 100 && !up; ++i) {
+      usleep(10000);
+      const int got = touch->poll(event);
+      if (!got) continue;
+      CHECK(got == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == kA);
+      if (event.action == 2) {
+        moved = true;
+        CHECK(event.y > 600 && event.y <= 900);
+      } else if (event.action == 1) {
+        up = true;
+        CHECK(moved && near(event.y, 900));
+      } else {
+        CHECK(false);
+      }
+    }
+    CHECK(moved && up);
+    unsetenv("BIFROST_ANDROID_SCROLL_SPEED");
+    unsetenv("BIFROST_ANDROID_WHEEL_MODE");
+    unsetenv("BIFROST_TEST_SDL_EVENT");
+    touch.reset();
+  }
   // A resizable app that asks for an orientation still keeps its window in that shape, and an error setting the lock fails
   // the request and leaves the window as it was.
   std::ofstream(log, std::ios::trunc).close();

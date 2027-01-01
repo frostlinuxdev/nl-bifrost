@@ -232,6 +232,7 @@ public final class ManagedLauncher {
     private static int appliedOrientation = Integer.MIN_VALUE;
     private static native int displaySize(long[] size); // host display pixel width, height
     private static native long displayPeriod(); // display clock period in ns, negative errno without a window
+    private static native long reportedDisplayPeriod(); // refresh period reported to apps, negative errno without a window
     static native int audioConfig(long[] config); // also FrameworkNativeServices.AudioFlinger
     private static native int activeAudioOutputs();
     private static native int processState(int state);
@@ -851,6 +852,9 @@ public final class ManagedLauncher {
                 // Host events carry no signature to verify, and the host pointer cannot be captured.
                 case "verifyInputEvent": java.util.Objects.requireNonNull(a[0], "event"); return null;
                 case "requestPointerCapture": java.util.Objects.requireNonNull(a[0], "channel"); return null;
+                // ViewRootImpl resolves mouse-source pointer icons through InputManagerService. The host cursor is
+                // drawn from hover events (FrameworkCursors), so the icon is accepted and dropped.
+                case "setPointerIcon": return true;
                 // InputManagerService on devices without sensors: none can be enabled, and one listener per process may
                 // still register.
                 case "disableSensor": return null;
@@ -1730,6 +1734,7 @@ public final class ManagedLauncher {
             if (error != 0) throw new IllegalStateException("host window: " + error);
             // The display clock follows the display the window opened on, before the app reads the display or draws.
             FrameworkNativeServices.setDisplayPeriod(displayPeriod());
+            FrameworkNativeServices.setReportedPeriod(reportedDisplayPeriod());
             long[] metrics = new long[3];
             error = windowMetrics(metrics);
             if (error != 0) throw new IllegalStateException("host window metrics: " + error);
@@ -1977,7 +1982,9 @@ public final class ManagedLauncher {
             event.recycle();
         } else if (e[0] == 2) {  // AINPUT_EVENT_TYPE_MOTION
             // Pointer 0 is at words 14..18, pointer i > 0 at 15 + 5i: x, y,
-            // pressure, size, id.
+            // pressure, size, id. A mouse wheel's axes are in words 28..29.
+            final int source = (int) e[5];
+            final boolean scroll = (int) e[4] == MotionEvent.ACTION_SCROLL;
             int count = (int) Math.max(1, Math.min(e[13], 8));
             MotionEvent.PointerProperties[] properties = new MotionEvent.PointerProperties[count];
             MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
@@ -1985,20 +1992,31 @@ public final class ManagedLauncher {
                 int base = i == 0 ? 14 : 15 + 5 * i;
                 properties[i] = new MotionEvent.PointerProperties();
                 properties[i].id = (int) e[base + 4];
-                properties[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+                properties[i].toolType = scroll || source == InputDevice.SOURCE_MOUSE
+                        ? MotionEvent.TOOL_TYPE_MOUSE : MotionEvent.TOOL_TYPE_FINGER;
                 coords[i] = new MotionEvent.PointerCoords();
                 coords[i].x = Float.intBitsToFloat((int) e[base]);
                 coords[i].y = Float.intBitsToFloat((int) e[base + 1]);
                 coords[i].pressure = Float.intBitsToFloat((int) e[base + 2]);
                 coords[i].size = Float.intBitsToFloat((int) e[base + 3]);
+                if (scroll && i == 0) {
+                    coords[i].setAxisValue(MotionEvent.AXIS_HSCROLL, Float.intBitsToFloat((int) e[28]));
+                    coords[i].setAxisValue(MotionEvent.AXIS_VSCROLL, Float.intBitsToFloat((int) e[29]));
+                }
             }
             MotionEvent event = MotionEvent.obtain(e[11] / ms, e[12] / ms, (int) e[4], count,
-                    properties, coords, 0, 0, 1f, 1f, (int) e[6], 0, (int) e[5], 0);
-            if ((e[5] & InputDevice.SOURCE_CLASS_POINTER) != 0) {
+                    properties, coords, 0, 0, 1f, 1f, (int) e[6], 0, source, 0);
+            if ((source & InputDevice.SOURCE_CLASS_POINTER) != 0) {
                 if (!windows.dispatchPointer(event)) {
-                    activity.dispatchTouchEvent(event);
-                    if (event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE)
-                        cursors.hover(activity.getWindow().peekDecorView(), event);
+                    if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+                        // A wheel is generic motion, not touch: route it to the focused
+                        // window (ViewRootImpl) or the Activity, never as a touch click.
+                        if (!windows.dispatchMotion(event)) activity.dispatchGenericMotionEvent(event);
+                    } else {
+                        activity.dispatchTouchEvent(event);
+                        if (event.getActionMasked() == MotionEvent.ACTION_HOVER_MOVE)
+                            cursors.hover(activity.getWindow().peekDecorView(), event);
+                    }
                 }
             } else if (!windows.dispatchMotion(event)) {
                 activity.dispatchGenericMotionEvent(event);
@@ -2476,6 +2494,7 @@ public final class ManagedLauncher {
                 int error = openWindow(640, 480);
                 if (error != 0) throw new IllegalStateException("renderer probe window: " + error);
                 FrameworkNativeServices.setDisplayPeriod(displayPeriod());
+                FrameworkNativeServices.setReportedPeriod(reportedDisplayPeriod());
             }
             System.out.println("ACTIVITY_HEAP_POLICY maxMb=" + Runtime.getRuntime().maxMemory() / 1048576);
             if (android.webkit.WebView.getWebViewClassLoader() == null)

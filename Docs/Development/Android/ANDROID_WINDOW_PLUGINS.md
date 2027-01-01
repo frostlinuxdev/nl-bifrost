@@ -94,22 +94,37 @@ by its own window ID, converts mouse coordinates to pixels and preserves
 modifier state. The left mouse button is a finger that follows the cursor;
 the right button is a second finger held where it was pressed (steer and
 boost at once). Touchscreen fingers keep separate keys, and SDL's synthetic
-mouse events for touches are ignored. The SDL3 adapter also turns desktop
-scrolling into the two-finger gestures a touch app expects (`WheelGestures`):
-the mouse wheel and a trackpad pinch zoom around the cursor, Shift+wheel or a
-horizontal scroll pans, and a held middle button drags both fingers with the
-cursor. These are two synthetic fingers (keys `0x7ffffff0`/`0x7ffffff1`) that
-go down together, move and lift together once the wheel has been quiet for
-160 ms, so nothing stays pressed; a zoom that runs out of room on the surface
-lifts and starts again at the middle spacing, so a long scroll keeps zooming.
-They stay off while the left or right button is held, and a button press, focus
-loss or closing the window lifts them. Event work
-is bounded per pump. Invalid statuses, types, geometry, actions and nonfinite
-pointer values become `-EPROTO`; error/empty outputs discard poisoned data.
+mouse events for touches are ignored. The SDL3 adapter turns the mouse wheel
+or trackpad scroll into `BIFROST_WINDOW_SCROLL`: cursor position in `x`/`y`,
+positive-right `scroll_x` and positive-up `scroll_y` (Android
+`AXIS_HSCROLL`/`AXIS_VSCROLL`), and Shift+wheel maps the vertical delta to
+`scroll_x`. The host converts it to `ACTION_SCROLL` from a `SOURCE_MOUSE`
+pointer, never synthetic touches, so scrolling cannot click. With
+`BIFROST_ANDROID_WHEEL_MODE=touch` (compatibility `wheel_mode=touch`, used for
+Fate/Grand Order and Azur Lane) the backend instead turns each wheel notch into
+a held single-finger drag ported from Lepton's `wl-fake-touch`: the first notch
+puts one synthetic finger down at the cursor, each notch queues 4 steps 16 ms
+apart totaling 60 px at 720p (scaled with the surface) times the app's Scroll
+speed (`scroll_speed` 1..4, `BIFROST_ANDROID_SCROLL_SPEED`; FGO and Azur Lane
+default to 3× = 180 px at 720p, 360 px at 1440p), and the finger lifts 150 ms
+after the last wheel event once the queued steps finish.
+Rapid notches extend the same drag, a mouse move or button press lifts it first,
+and the finger never clicks. A trackpad pinch
+and a held middle button still use `WheelGestures`: two synthetic fingers
+(keys `0x7ffffff0`/`0x7ffffff1`) around the cursor that go down together, move
+and lift together once quiet for 160 ms; a pinch that runs out of room lifts
+and starts again at the middle spacing. They stay off while the left or right
+button is held, and a button press, focus loss or closing the window lifts
+them. Event work is bounded per pump. Invalid statuses, types, geometry,
+actions, empty or nonfinite scroll values and nonfinite pointer values become
+`-EPROTO`; error/empty outputs discard poisoned data.
 Mouse back/forward buttons become `KEYCODE_BACK`/`KEYCODE_FORWARD` key events,
 as Android's InputReader synthesizes them.
-The SDL backend ignores wheel steps outside the fitted app panel. This does
-not move, cancel or delay the release of an existing gesture.
+The SDL backend ignores wheel steps outside the fitted app panel. Inside it,
+a wheel step lifts any running synthetic pinch/drag fingers before queuing
+the scroll, or before starting a touch swipe. `BIFROST_WINDOW_SCROLL` and the appended `scroll_x`/`scroll_y`
+fields are V2 additions: a plugin built against the earlier event layout
+leaves them zero and simply cannot emit wheel events.
 
 V2 descriptors may append optional `show_popup`/`remove_popup` callbacks.
 The required size is `BIFROST_ANDROID_WINDOW_PLUGIN_V2_MIN_SIZE`, the original

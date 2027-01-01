@@ -1,4 +1,4 @@
-// WheelGestures: a wheel, trackpad pinch or middle-button drag as the two-finger touch gestures an app expects.
+// WheelGestures: trackpad pinch or middle-button drag as the two-finger touch gestures an app expects.
 #include "System/Android/Window/WheelGestures.hpp"
 #include <cassert>
 #include <cmath>
@@ -183,6 +183,127 @@ int main() {
         d.drag_end(6060, drag);
         d.drag_move(1, 1, 6070, drag);
         assert(drag.empty());
+    }
+
+    // Lepton-style held single-finger wheel drag: 60 px at 720p in 4 steps 16 ms apart, lifting 150 ms after the last wheel.
+    {
+        WheelGestures s;
+        s.set_view(1280, 720);  // 60 px a notch: 15 px a step
+        Events out;
+        s.swipe(0, 1, 500, 600, 1000, out);  // wheel up drags the finger down
+        assert(out.size() == 1 && out[0].type == BIFROST_WINDOW_POINTER && out[0].action == kDown &&
+               out[0].pointer_id == kA && near(out[0].x, 500) && near(out[0].y, 600) && out[0].pressure == 1);
+        assert(s.active() && s.swiping() && !s.dragging());
+        out.clear();
+        s.tick(1015, out);
+        assert(out.empty());
+        s.tick(1016, out);
+        assert(out.size() == 1 && out[0].action == kMove && near(out[0].x, 500) && near(out[0].y, 615));
+        out.clear();
+        s.tick(1032, out);
+        assert(out.size() == 1 && out[0].action == kMove && near(out[0].y, 630));
+        out.clear();
+        s.tick(1064, out);  // the 1048 and 1064 steps are both due
+        assert(out.size() == 2 && out[0].action == kMove && out[1].action == kMove &&
+               near(out[0].y, 645) && near(out[1].y, 660));
+        out.clear();
+        s.tick(1149, out);
+        assert(out.empty() && s.swiping());
+        s.tick(1150, out);
+        assert(out.size() == 1 && out[0].action == kUp && near(out[0].x, 500) && near(out[0].y, 660) &&
+               out[0].pressure == 0 && !s.active());
+        out.clear();
+        s.tick(2000, out);
+        assert(out.empty());
+    }
+    // Another notch while the finger is held queues more steps on the same drag.
+    {
+        WheelGestures s;
+        s.set_view(1280, 720);
+        Events out;
+        s.swipe(0, 1, 500, 300, 2000, out);
+        out.clear();
+        s.tick(2016, out);  // first step: y 315, 3 steps left, next 2032
+        assert(out.size() == 1 && near(out[0].y, 315));
+        out.clear();
+        s.swipe(0, 1, 500, 300, 2020, out);  // another notch: 7 steps left, last wheel 2020
+        assert(out.empty());
+        s.tick(2032, out);
+        assert(out.size() == 1 && near(out[0].y, 330));
+        out.clear();
+        s.tick(2100, out);  // four due steps run in order, to y 390
+        assert(out.size() == 4 && out.back().action == kMove && near(out.back().y, 390));
+        out.clear();
+        s.tick(2160, out);  // the last two queued steps, to y 420
+        assert(out.size() == 2 && out.back().action == kMove && near(out.back().y, 420));
+        out.clear();
+        s.tick(2169, out);  // still waiting for the 150 ms idle after the last wheel
+        assert(out.empty());
+        s.tick(2170, out);
+        assert(out.size() == 1 && out[0].action == kUp && near(out[0].y, 420));
+    }
+    // The scroll-speed multiplier scales each notch's distance (3x = 180 px at 720p).
+    {
+        WheelGestures s;
+        s.set_view(1280, 720);
+        s.set_scroll_speed(3);
+        Events out;
+        s.swipe(0, 1, 500, 300, 2200, out);
+        out.clear();
+        s.tick(2216, out);
+        assert(out.size() == 1 && out[0].action == kMove && near(out[0].y, 345));
+        out.clear();
+        s.set_scroll_speed(-1);  // bad values fall back to 1x
+        s.cancel(2220, out);
+        out.clear();
+        s.swipe(0, 1, 500, 300, 2300, out);
+        out.clear();
+        s.tick(2316, out);
+        assert(out.size() == 1 && out[0].action == kMove && near(out[0].y, 315));
+    }
+    // Horizontal wheel drags the finger the opposite way (wheel right -> finger left).
+    {
+        WheelGestures s;
+        s.set_view(1280, 720);
+        Events out;
+        s.swipe(1, 0, 500, 300, 3000, out);
+        assert(out.size() == 1 && out[0].action == kDown && near(out[0].x, 500) && near(out[0].y, 300));
+        out.clear();
+        s.tick(3016, out);
+        assert(out.size() == 1 && out[0].action == kMove && near(out[0].x, 485) && near(out[0].y, 300));
+        out.clear();
+        s.cancel(3020, out);
+        assert(out.size() == 1 && out[0].action == kUp && near(out[0].x, 485));
+    }
+    // A fractional trackpad delta accumulates until it makes a step.
+    {
+        WheelGestures s;
+        s.set_view(1280, 720);
+        Events out;
+        s.swipe(0, 0.1f, 100, 100, 4000, out);
+        s.swipe(0, 0.1f, 100, 100, 4001, out);
+        assert(out.empty() && !s.active());
+        s.swipe(0, 0.1f, 100, 100, 4002, out);
+        assert(out.size() == 1 && out[0].action == kDown);
+    }
+    // A button press lifts a swipe with one finger, and bad deltas do nothing.
+    {
+        WheelGestures s;
+        s.set_view(kWidth, kHeight);
+        Events out;
+        s.swipe(0, 1, 500, 600, 5000, out);
+        out.clear();
+        s.drag_begin(500, 600, 5010, out);
+        assert(out.size() == 3 && out[0].action == kUp && out[0].pointer_id == kA &&
+               out[1].action == kDown && out[2].action == kDown && s.dragging());
+        out.clear();
+        s.cancel(5020, out);
+        WheelGestures bad;
+        Events none;
+        bad.swipe(0, 0, 10, 10, 1, none);
+        bad.swipe(std::nan(""), 10, 10, 10, 1, none);
+        bad.swipe(10, INFINITY, 10, 10, 1, none);
+        assert(none.empty() && !bad.active());
     }
 
     // Near an edge or corner the fingers stay on the surface; an unset view still works.

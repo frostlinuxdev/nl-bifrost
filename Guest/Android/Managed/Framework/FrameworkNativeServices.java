@@ -271,10 +271,15 @@ final class FrameworkNativeServices {
     // The display clock's period: the refresh rate of the host display holding the window, up to 240 Hz, or the Frame
     // rate setting. ManagedLauncher sets it from window op 30 once the window is open, before the app starts; 60 Hz until
     // then. The NDK adapter's AChoreographer and present pacing use the same period on the same CLOCK_MONOTONIC grid.
+    // Android's display APIs report reportedPeriodNs instead: the same period unless the Reported refresh rate setting
+    // (BIFROST_ANDROID_REPORTED_REFRESH) separates what apps are told from the clock that paces frames.
     private static volatile long displayPeriodNs = (1000000000L + 30) / 60;  // 60 Hz, rounded as the host rounds it
+    private static volatile long reportedPeriodNs = displayPeriodNs;
     static long displayPeriodNs() { return displayPeriodNs; }
     static void setDisplayPeriod(long periodNs) { if (periodNs > 0) displayPeriodNs = periodNs; }
-    static float displayRefreshRate() { return 1e9f / displayPeriodNs; }
+    static long reportedPeriodNs() { return reportedPeriodNs; }
+    static void setReportedPeriod(long periodNs) { if (periodNs > 0) reportedPeriodNs = periodNs; }
+    static float displayRefreshRate() { return 1e9f / reportedPeriodNs; }
     static final long PHYSICAL_DISPLAY_ID = 1;
     static final class DisplayClock implements Runnable {
         private final Handler handler;
@@ -508,7 +513,7 @@ final class FrameworkNativeServices {
                 }
                 case GET_DYNAMIC_DISPLAY_INFO_FROM_ID: {
                     long period = displayPeriodNs;
-                    float rate = 1e9f / period;
+                    float rate = 1e9f / reportedPeriodNs;
                     int start = begin(reply);
                     reply.writeInt(1);                        // supportedDisplayModes
                     int mode = begin(reply);
@@ -563,7 +568,7 @@ final class FrameworkNativeServices {
                 reply.writeNoException();
                 int start = begin(reply);
                 reply.writeLong(System.nanoTime());
-                reply.writeLong(displayPeriodNs);
+                reply.writeLong(reportedPeriodNs);
                 end(reply, start);
                 return true;
             }

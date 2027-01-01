@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <unistd.h>
@@ -14,6 +15,22 @@
 namespace frost {
 namespace remembered_size {
 constexpr int32_t kMin = 160, kMax = 32768;  // anything outside is a damaged file, not a window
+
+// A window-size setting's "WIDTHxHEIGHT" text (BIFROST_ANDROID_WINDOW_SIZE), inside the same limits as a remembered size.
+inline bool parse(const char *text, int32_t &width, int32_t &height) {
+    if (!text || *text < '0' || *text > '9') return false;
+    char *end = nullptr;
+    const long w = std::strtol(text, &end, 10);
+    if (end == text || (*end != 'x' && *end != 'X') || w < kMin || w > kMax) return false;
+    const char *start = end + 1;
+    if (*start < '0' || *start > '9') return false;
+    char *end2 = nullptr;
+    const long h = std::strtol(start, &end2, 10);
+    if (end2 == start || *end2 || h < kMin || h > kMax) return false;
+    width = int32_t(w);
+    height = int32_t(h);
+    return true;
+}
 
 // False for a missing file or any other content, so a stale or edited file never gives a window of a strange size.
 inline bool load(const std::string &path, int32_t &width, int32_t &height, bool &maximized) {

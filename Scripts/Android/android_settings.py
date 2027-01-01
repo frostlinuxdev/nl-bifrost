@@ -47,14 +47,33 @@ WINDOW_MODES = (("resizable", "Resizable (default)"), ("keep", "Keep the app's s
 # draws at the size it started with when the window grows later (an app such as a Unity game keeps its first size).
 RESOLUTIONS = (("window", "Follow the window (default)"), ("720", "720p"), ("1080", "1080p"), ("1440", "1440p"),
                ("2160", "2160p (4K)"))
+# The host window's opening size in desktop units (BIFROST_ANDROID_WINDOW_SIZE): remember keeps the size the window
+# had when it last closed; a WIDTHxHEIGHT preset pins the opening size while staying independent of Resolution above.
+# window_locked (BIFROST_ANDROID_WINDOW_LOCKED=1) makes the host window non-resizable, so the chosen/remembered size stays fixed.
+WINDOW_SIZES = (("remember", "Remember last (default)"),
+                ("1280x720", "1280 × 720"), ("1920x1080", "1920 × 1080"), ("2560x1440", "2560 × 1440"))
+# How a mouse wheel scrolls (BIFROST_ANDROID_WHEEL_MODE): scroll sends native Android ACTION_SCROLL events (desktop-like
+# apps); touch drags one synthetic finger like a swipe, for touch-only games and Unity lists that ignore ACTION_SCROLL.
+# Kept out of the everyday settings dialog; compatibility defaults choose touch for the games that need it.
+WHEEL_MODES = (("scroll", "Native scroll"), ("touch", "Touch drag"))
+# Distance per wheel notch in touch wheel mode (BIFROST_ANDROID_SCROLL_SPEED): 1 is Lepton's 60 px at 720p, 3 is 180 px.
+SCROLL_SPEEDS = (("1", "1×"), ("2", "2×"), ("3", "3×"), ("4", "4×"))
 # What a rotation does to the window of a fixed-size app (resizeableActivity=false, Window: keep, or a Resolution). keep (the
 # default) leaves the window alone and turns the app's panel inside it; reshape gives the window the panel's new shape each
 # time (BIFROST_ANDROID_ROTATION=reshape), which can reach past the screen: a Wayland client cannot place its window.
 ROTATIONS = (("keep", "Keep the window (default)"), ("reshape", "Reshape the window"))
 # How often the app's display refreshes. display (the default) follows the host display the window opens on, up to 240 Hz,
-# and 60 Hz when its rate is unknown; 60 fixes it at 60 Hz (BIFROST_ANDROID_REFRESH=60), for a game that runs too fast or
-# unevenly at a higher rate.
-FRAME_RATES = (("display", "Match the display (default)"), ("60", "60 Hz"))
+# and 60 Hz when its rate is unknown; a number fixes it at that many hertz (BIFROST_ANDROID_REFRESH), for a game that
+# runs too fast or unevenly at a higher rate. A rate that does not divide the monitor refreshes in a repeating pattern
+# (90 FPS on 120 Hz is 3:2), so the divisors stay smoothest.
+FRAME_RATES = (("display", "Match the display (default)"), ("30", "30 Hz"), ("60", "60 Hz"),
+               ("90", "90 Hz"), ("120", "120 Hz"), ("144", "144 Hz"))
+# The refresh rate Android's display APIs report to the app (BIFROST_ANDROID_REPORTED_REFRESH), while frames still tick
+# and pace on the display clock above. display (the default) reports that clock's rate. 60 reports 60 Hz: a Unity game
+# that picks its frame interval in whole multiples of the reported rate (Fate/Grand Order's 60 FPS battle mode) then runs
+# one frame per real display refresh instead of a coarser divisor. Opt-in because an app
+# may assume the reported rate matches its vsync.
+REPORTED_REFRESHES = (("display", "Match the display (default)"), ("60", "60 Hz"))
 # auto follows the host's default route; offline blocks all non-loopback IP traffic (BIFROST_ANDROID_OFFLINE=1) and
 # reports no network to Android.
 NETWORKS = ("auto", "offline")
@@ -99,16 +118,20 @@ CHOICES = {"bionic_time": ("stock", "inverse-v1"),
            "jit_carry": tuple(name for name, _ in JIT_CARRIES), "jit_regions": tuple(name for name, _ in JIT_REGIONS),
            "jit_quick_start": tuple(name for name, _ in JIT_QUICK_STARTS), "network": NETWORKS,
            "window_mode": tuple(name for name, _ in WINDOW_MODES),
+           "window_size": tuple(name for name, _ in WINDOW_SIZES),
+           "wheel_mode": tuple(name for name, _ in WHEEL_MODES),
+           "scroll_speed": tuple(name for name, _ in SCROLL_SPEEDS),
            "resolution": tuple(name for name, _ in RESOLUTIONS),
            "rotation": tuple(name for name, _ in ROTATIONS),
            "frame_rate": tuple(name for name, _ in FRAME_RATES),
+           "reported_refresh": tuple(name for name, _ in REPORTED_REFRESHES),
            "controller": tuple(name for name, _ in CONTROLLERS),
            "notifications": tuple(name for name, _ in NOTIFICATIONS),
            "graphics_api": tuple(name for name, _ in GRAPHICS_APIS),
            "graphics_card": tuple(name for name, _ in GRAPHICS_CARDS),
            "phone": tuple(name for name, _ in PHONES)}
 KEYS = ("window_stats", "window_stats_mode", "back_key", "enter_key", "jit_disk_cache", "jit_disk_cache_mb", "jit_carry", "jit_regions",
-        "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "graphics_card", "graphics_api", "amd_etc2", "phone", "gpu_name", "clipboard",
+        "jit_quick_start", "network", "window_mode", "window_size", "window_locked", "wheel_mode", "scroll_speed", "resolution", "rotation", "controller", "frame_rate", "reported_refresh", "graphics_card", "graphics_api", "amd_etc2", "phone", "gpu_name", "clipboard",
         "run_in_background", "notifications", "menu_entry", "google_account", "bionic_time")
 # Settings that are on or off. amd_etc2 is on by default: Bifrost decodes ETC2 textures and leaves AMD out of the
 # renderer name on an AMD GPU without ETC2, and offers ETC2 to Vulkan apps on any GPU without it (off
@@ -117,7 +140,7 @@ KEYS = ("window_stats", "window_stats_mode", "back_key", "enter_key", "jit_disk_
 # BIFROST_ANDROID_CLIPBOARD=0). run_in_background is off by default: a minimised or fully covered window pauses the app; on
 # (BIFROST_ANDROID_RUN_IN_BACKGROUND=1) keeps it running. google_account lets the app use the device's Google
 # sign-in (android_google); unset, only an app that already holds the account does.
-SWITCHES = ("amd_etc2", "window_stats", "menu_entry", "clipboard", "run_in_background", "google_account")
+SWITCHES = ("amd_etc2", "window_stats", "window_locked", "menu_entry", "clipboard", "run_in_background", "google_account")
 # The graphics card name the app sees (BIFROST_GPU_NAME), for a game that picks its quality by a list of phone chips. Any
 # text; the library offers these. Unset, the app sees the real card. Only the user sets it: compatibility.json cannot.
 GPU_NAMES = ("Adreno (TM) 750",)
@@ -302,6 +325,14 @@ def launch_changes(settings):
         env["BIFROST_ANDROID_OFFLINE"] = "1"
     if "window_mode" in settings:
         env["BIFROST_ANDROID_WINDOW_MODE"] = settings["window_mode"]
+    if settings.get("window_size", "remember") != "remember":
+        env["BIFROST_ANDROID_WINDOW_SIZE"] = settings["window_size"]
+    if settings.get("window_locked"):
+        env["BIFROST_ANDROID_WINDOW_LOCKED"] = "1"
+    if settings.get("wheel_mode", "scroll") != "scroll":
+        env["BIFROST_ANDROID_WHEEL_MODE"] = settings["wheel_mode"]
+    if settings.get("scroll_speed", "1") != "1":
+        env["BIFROST_ANDROID_SCROLL_SPEED"] = settings["scroll_speed"]
     if settings.get("resolution", "window") != "window":
         env["BIFROST_ANDROID_RESOLUTION"] = settings["resolution"]
     if settings.get("rotation", "keep") != "keep":
@@ -310,6 +341,8 @@ def launch_changes(settings):
         env["BIFROST_ANDROID_CONTROLLER"] = settings["controller"]
     if settings.get("frame_rate", "display") != "display":
         env["BIFROST_ANDROID_REFRESH"] = settings["frame_rate"]
+    if settings.get("reported_refresh", "display") != "display":
+        env["BIFROST_ANDROID_REPORTED_REFRESH"] = settings["reported_refresh"]
     if settings.get("graphics_card", "auto") != "auto":
         env["BIFROST_GRAPHICS_CARD"] = settings["graphics_card"]
     if settings.get("amd_etc2") is False:
@@ -327,9 +360,11 @@ def launch_changes(settings):
 
 
 # One app's window: never passed on to a window of another app that its session starts (a Google sign-in).
-WINDOW_ENVIRONMENT = ("BIFROST_ANDROID_WINDOW_STATE", "BIFROST_ANDROID_WINDOW_MODE", "BIFROST_ANDROID_RESOLUTION",
-                      "BIFROST_ANDROID_ROTATION", "BIFROST_ANDROID_REFRESH", "BIFROST_ANDROID_CLIPBOARD",
-                      "BIFROST_ANDROID_RUN_IN_BACKGROUND", "BIFROST_ANDROID_AMD_ETC2", "BIFROST_GPU_NAME", "BIFROST_ANDROID_NOTIFICATIONS")
+WINDOW_ENVIRONMENT = ("BIFROST_ANDROID_WINDOW_STATE", "BIFROST_ANDROID_WINDOW_MODE", "BIFROST_ANDROID_WINDOW_SIZE",
+                      "BIFROST_ANDROID_WINDOW_LOCKED", "BIFROST_ANDROID_WHEEL_MODE", "BIFROST_ANDROID_SCROLL_SPEED", "BIFROST_ANDROID_RESOLUTION",
+                      "BIFROST_ANDROID_ROTATION", "BIFROST_ANDROID_REFRESH", "BIFROST_ANDROID_REPORTED_REFRESH",
+                      "BIFROST_ANDROID_CLIPBOARD", "BIFROST_ANDROID_RUN_IN_BACKGROUND", "BIFROST_ANDROID_AMD_ETC2", "BIFROST_GPU_NAME",
+                      "BIFROST_ANDROID_NOTIFICATIONS")
 
 
 def disk_cache_folder(environment, package=""):
@@ -371,7 +406,7 @@ def auxiliary_arguments(emu_args):
 
 
 # The settings that can change how fast a game runs, for a benchmark's file.
-SPEED_SETTINGS = ("jit_disk_cache", "jit_carry", "jit_regions", "jit_quick_start", "window_mode", "resolution", "frame_rate", "graphics_card", "graphics_api", "amd_etc2", "bionic_time",
+SPEED_SETTINGS = ("jit_disk_cache", "jit_carry", "jit_regions", "jit_quick_start", "window_mode", "window_size", "resolution", "frame_rate", "reported_refresh", "graphics_card", "graphics_api", "amd_etc2", "bionic_time",
                   "window_stats")
 
 

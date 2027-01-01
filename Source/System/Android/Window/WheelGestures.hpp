@@ -6,14 +6,15 @@
 namespace frost {
 using WheelEvent = bifrost_android_window_event_v2;
 
-// A desktop pointing device as the two-finger gestures a touchscreen would send, for apps that zoom and move
-// their view by touch (maps, sandbox games): a mouse wheel or trackpad pinch becomes a pinch around the cursor,
-// and a scroll with Shift held or a drag with the middle button becomes a two-finger pan.
+// A desktop pointing device as the gestures a touchscreen would send, for apps that zoom and move their view
+// by touch (maps, sandbox games, touch-only game UIs): a trackpad pinch becomes a pinch around the cursor, a
+// held middle button becomes a two-finger drag, and a mouse wheel in touch mode becomes a smooth single-finger
+// swipe. In the default wheel mode the wheel is instead BIFROST_WINDOW_SCROLL, native Android ACTION_SCROLL.
 //
-// The fingers are synthetic and exist only while a gesture runs: they go down together, move, and lift when the
-// wheel has been idle for a moment (or the button is released), so an app sees ordinary touch events and nothing
-// is left pressed. A pinch that runs out of room on the screen lifts and starts again at the middle spacing, so
-// a long scroll keeps zooming. Coordinates are surface pixels, times CLOCK_MONOTONIC milliseconds.
+// Synthetic fingers exist only while a gesture runs: they go down, move, and lift when the input has been idle
+// for a moment (or the button is released), so an app sees ordinary touch events and nothing is left pressed.
+// A pinch that runs out of room on the screen lifts and starts again at the middle spacing, so a long scroll
+// keeps zooming. Coordinates are surface pixels, times CLOCK_MONOTONIC milliseconds.
 class WheelGestures {
 public:
     // Opaque pointer keys, far from the mouse fingers (0, 1) and the touchscreen fingers (2 and up).
@@ -26,21 +27,28 @@ public:
     void zoom(double factor, float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
     // Move both fingers by (dx, dy) pixels, starting from the cursor.
     void pan(float dx, float dy, float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
+    // Queue wheel deltas (positive right/up; one notch is 1.0) as a held single-finger drag at the cursor.
+    void swipe(float dx, float dy, float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
     // A held drag: the fingers follow the cursor until drag_end.
     void drag_begin(float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
     void drag_move(float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
     void drag_end(uint64_t now_ms, std::vector<WheelEvent>& out);
     // Lift the fingers of a zoom or pan whose input stopped.
     void idle(uint64_t now_ms, std::vector<WheelEvent>& out);
+    // Advance the swipe animation and lift it when it finishes; also applies idle().
+    void tick(uint64_t now_ms, std::vector<WheelEvent>& out);
     // Lift whatever is down, at once.
     void cancel(uint64_t now_ms, std::vector<WheelEvent>& out);
-    // Pixels one wheel step pans by.
+    // Pixels one wheel step pans or swipes by.
     float scroll_step() const;
+    // Multiplier for the touch-swipe distance per notch (1 is Lepton's 60 px at 720p).
+    void set_scroll_speed(float speed);
     bool active() const { return mode_ != Mode::None; }
     bool dragging() const { return mode_ == Mode::Drag; }
+    bool swiping() const { return mode_ == Mode::Swipe; }
 
 private:
-    enum class Mode { None, Zoom, Pan, Drag };
+    enum class Mode { None, Zoom, Pan, Drag, Swipe };
     float extent() const;
     float base_spacing() const { return extent() * 0.20f; }
     void begin(Mode mode, float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out);
@@ -53,5 +61,11 @@ private:
     Mode mode_ = Mode::None;
     float x_ = 0, y_ = 0, spacing_ = 0;  // center and finger spacing of the running gesture
     uint64_t last_ms_ = 0;
+    // Held single-finger swipe (Lepton-style): queued 16 ms steps, lifted 150 ms after the last wheel event.
+    float swipe_step_x_ = 0, swipe_step_y_ = 0;
+    float swipe_step_accum_ = 0;
+    float scroll_speed_ = 1.0f;
+    int swipe_steps_left_ = 0;
+    uint64_t swipe_next_step_ms_ = 0, swipe_last_wheel_ms_ = 0;
 };
 }  // namespace frost

@@ -30,6 +30,10 @@
       "status": "playable",
       "checked": "2026-11-01",
       "evidence": "Finished an online battle with good performance and sound. Google sign-in worked.",
+      "settings": {
+        "wheel_mode": "touch",
+        "scroll_speed": "3"
+      },
       "page": "Docs/Apps/azur-lane.md"
     },
     "com.mobge.Oddmar": {
@@ -252,7 +256,15 @@
       "tested_version": "2.96.1",
       "status": "playable",
       "checked": "2026-12-25",
-      "evidence": "The game data downloads, and a battle with a training golem works."
+      "evidence": "The game data downloads, and a battle with a training golem works.",
+      "notes": [
+        "Reported refresh 60 Hz (BIFROST_ANDROID_REPORTED_REFRESH) lets the 60 FPS battle mode draw once per monitor refresh and the 30 FPS menus once per two. The game keeps its normal speed."
+      ],
+      "settings": {
+        "reported_refresh": "60",
+        "wheel_mode": "touch",
+        "scroll_speed": "3"
+      }
     },
     "com.serenityforge.dokidokiliteratureclub": {
       "name": "Doki Doki Literature Club",

@@ -1848,7 +1848,9 @@ property store (3.0, 196608).
 On Android, `ViewRootImpl` resolves the pointer icon for mouse events
 (`ViewPostImeInputStage.maybeUpdatePointerIcon`, then `updatePointerIcon`: `mView.onResolvePointerIcon(event,
 pointerIndex)`, the default arrow when that returns null, reported only when the icon changes; read from
-`android-15.0.0_r1`). Host pointer events reach apps as a touchscreen, so those stages never resolve one; after each
+`android-15.0.0_r1`). Host pointer, button and hover events reach apps as touchscreen, so those stages never
+resolve one for them (wheel scrolls are a separate `SOURCE_MOUSE` action, and the input service accepts
+`InputManager.setPointerIcon` from their input stages as a no-op); after each
 hover (`ACTION_HOVER_ENTER` or `_MOVE`) `FrameworkWindows` asks the hovered window's own view tree, on the window's
 thread and at its coordinates (`FrameworkCursors.hover`, on a copy of the event with `SOURCE_MOUSE`, the source views
 resolve icons for); a hover no window takes asks the Activity's decor. The nearest host system cursor is shown (syscall 0x100E op 24,
@@ -2581,10 +2583,12 @@ gives it and unchanged by later resizes or rotation; `getRefreshRateSwitchingTyp
 `HDR_CONVERSION_UNSUPPORTED` (the `DeviceConfig` flag for HDR output control is unset here);
 `isMinimalPostProcessingRequested(0)` is false and an unknown display is a `NullPointerException`,
 as in AOSP. Brightness, virtual-display, mirroring and mode-request calls need privileged permissions or
-a compositor and stay unsupported. The display reports one mode, at the display clock's rate, with
+a compositor and stay unsupported. The display reports one mode, at the reported refresh rate, with
 `appVsyncOffsetNanos` and `presentationDeadlineNanos` of 0 (the `DisplayInfo` defaults): there is no
-compositor timing to report. The rate is the monitor's the window opened on; moving the window to another
-monitor does not change it, and a mode request (`preferredDisplayModeId`, `setFrameRate`) does not switch it.
+compositor timing to report. The rate is the monitor's the window opened on (or `60 Hz` with the Reported refresh
+setting, `reported_refresh`/`BIFROST_ANDROID_REPORTED_REFRESH`, while the display clock and vsync keep ticking at
+the monitor's rate); moving the window to another monitor does not change it, and a mode request
+(`preferredDisplayModeId`, `setFrameRate`) does not switch it.
 `FrameworkDisplayProbe` checks all of this (70 checks in each engine); the stable size after a
 real host window's first size has not been observed in a live game.
 
@@ -2608,7 +2612,13 @@ before the app starts: up to 240 Hz, a faster monitor at its largest whole divis
 and 60 Hz when the rate is unknown, below 30 Hz, before a window opens, or with another window backend. The app's
 Frame rate setting (`BIFROST_ANDROID_REFRESH`, `Window/DisplayRefresh.hpp`) can fix it at 60 Hz instead, which is exact for a
 game capped at 60 or 30 FPS because 60 divides every rate that is a whole multiple of 60; on a rate it doesn't divide (144,
-165, 200 Hz) such a game's frames land between boundaries and it settles below its cap, 55 FPS and 27.5 FPS on 165 Hz. It sends initial hotplug,
+165, 200 Hz) such a game's frames land between boundaries and it settles below its cap, 55 FPS and 27.5 FPS on 165 Hz.
+The Reported refresh setting (`BIFROST_ANDROID_REPORTED_REFRESH`, `reported_refresh`) instead changes only the rate Android's
+display APIs report (the mode list, `Display.getRefreshRate`, `getDisplayStats`); the display clock above, AChoreographer
+callbacks and present pacing still use the real monitor period. A Unity game (Fate/Grand Order) that chooses its frame
+interval from the reported rate in whole vsync multiples then runs a 60 FPS mode on every real refresh
+(and its 30 FPS menus every two refreshes), with normal game speed because delta time comes from the real
+Choreographer timestamps. It sends initial hotplug,
 coalesced one-shot vsync, and periodic vsync at the requested divisor; rate zero
 disables periodic delivery. Events use the pinned image's 224-byte layout (LineageOS 22.2 adds
 `numberQueuedBuffers` to `VsyncEventData`; Android 15 r1's was 216 bytes, and libgui aborts on a short event) with one
@@ -3580,11 +3590,20 @@ mode. A start that wants no result follows `ActivityStarter` in this one task (`
 (`onNewIntent`), and the app's own launcher Intent starts nothing. Task affinities, `FLAG_ACTIVITY_CLEAR_TASK` and the same rules
 for `startActivityForResult` are not modelled.
 A mouse's back/forward buttons send `KEYCODE_BACK`/`KEYCODE_FORWARD`, as
-Android's InputReader synthesizes them. The mouse wheel, a trackpad pinch and a
-held middle button reach apps as two-finger pinch and pan gestures (see
+Android's InputReader synthesizes them. The mouse wheel reaches apps as a
+native Android scroll: `ACTION_SCROLL` from a `SOURCE_MOUSE` pointer at the
+cursor with `AXIS_VSCROLL` (and `AXIS_HSCROLL` for sideways scrolling or
+Shift+wheel), never as synthetic touches, so a wheel step cannot register as a
+tap or click. Touch-only games (Fate/Grand Order, Azur Lane in
+`compatibility.json`, or `wheel_mode=touch`) instead get a held single-finger
+drag per wheel notch (60 px at 720p times the app's Scroll speed; FGO and Azur
+Lane default to 3× = 180 px, in four 16 ms steps, lifting 150 ms after the last
+notch), so their lists scroll and
+never click either. A trackpad pinch and a held middle button still reach
+touch-only apps as two-finger pinch and drag gestures (see
 [the window plugin input contract](ANDROID_WINDOW_PLUGINS.md)); these are what
 a touch-driven game such as Melon Sandbox uses to zoom and move its view. They
-are checked against a fake SDL3 and the unit test, not on a live desktop. The configured back key
+are checked against a fake SDL3 and the unit/host tests, not on a live desktop. The configured back key
 (`[android] back_key`, `BIFROST_ANDROID_BACK_KEY`; default `escape`, `none`
 disables) is delivered as `KEYCODE_BACK` to NativeActivity and managed apps
 alike; that host key then no longer reaches apps under its own code. The

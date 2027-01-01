@@ -1547,7 +1547,8 @@ def managed_window(metadata, emu_args, environment):
     if not metadata.get("system") and metadata["package"] != android_google.GMS:
         return emu_args, environment
     env = android_settings.auxiliary_environment(environment)
-    for key in ("BIFROST_ANDROID_WINDOW_MODE", "BIFROST_ANDROID_RESOLUTION", "BIFROST_ANDROID_ROTATION"):
+    for key in ("BIFROST_ANDROID_WINDOW_MODE", "BIFROST_ANDROID_WINDOW_SIZE", "BIFROST_ANDROID_WINDOW_LOCKED",
+                "BIFROST_ANDROID_WHEEL_MODE", "BIFROST_ANDROID_SCROLL_SPEED", "BIFROST_ANDROID_RESOLUTION", "BIFROST_ANDROID_ROTATION"):
         env.pop(key, None)
     return android_settings.auxiliary_arguments(emu_args), env
 

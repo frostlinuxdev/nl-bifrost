@@ -80,6 +80,17 @@ int main() {
   w = 0; h = 0;
   rs::fit_shape(w, h, 1000, 1000);  // no current shape: unchanged
   CHECK(w == 0 && h == 0);
+  // parse: the Window size setting's WIDTHxHEIGHT, inside the same limits.
+  int32_t pw = 7, ph = 7;
+  CHECK(rs::parse("1280x720", pw, ph) && pw == 1280 && ph == 720);
+  CHECK(rs::parse("720X1280", pw, ph) && pw == 720 && ph == 1280);
+  CHECK(rs::parse("160x32768", pw, ph) && pw == 160 && ph == 32768);
+  pw = ph = 7;
+  for (const char *bad : {"", "1280", "1280x", "x720", "1280*720", "1280x720x2", "1280x720 ", " 1280x720",
+                          "159x720", "1280x159", "32769x720", "1280x32769", "-1280x720", "1280x-720", "abc"}) {
+    CHECK(!rs::parse(bad, pw, ph) && pw == 7 && ph == 7);
+  }
+  CHECK(!rs::parse(nullptr, pw, ph) && pw == 7 && ph == 7);
   std::puts("android_window_size: PASS");
   return 0;
 }

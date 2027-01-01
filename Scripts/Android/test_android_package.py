@@ -723,8 +723,9 @@ class LauncherArgumentTests(unittest.TestCase):
     def test_the_frame_rate_setting_reaches_the_host_display_clock(self):
         from android_settings import KEYS, WINDOW_ENVIRONMENT, launch_changes, parse
         self.assertIn("frame_rate", KEYS)
-        self.assertEqual([parse("frame_rate", x) for x in ("display", "60")], ["display", "60"])
-        for bad in ("", "120", "60hz", "Display"):
+        self.assertEqual([parse("frame_rate", x) for x in ("display", "30", "60", "90", "120", "144")],
+                         ["display", "30", "60", "90", "120", "144"])
+        for bad in ("", "45", "59", "165", "240", "60hz", "Display"):
             with self.assertRaises(ValueError):
                 parse("frame_rate", bad)
         self.assertEqual(launch_changes({"frame_rate": "display"}), ([], {}))             # matching the display adds nothing
@@ -732,6 +733,21 @@ class LauncherArgumentTests(unittest.TestCase):
         self.assertIn("BIFROST_ANDROID_REFRESH", WINDOW_ENVIRONMENT)                       # not passed to a sign-in window
         surface = (ROOT / "Source/System/Android/Surface/Surface.cpp").read_text()
         self.assertIn('"BIFROST_ANDROID_REFRESH"', surface)                                 # the host's display clock reads it
+
+    def test_the_reported_refresh_setting_is_separate_from_the_display_clock(self):
+        from android_settings import KEYS, WINDOW_ENVIRONMENT, launch_changes, parse, valid_default
+        self.assertIn("reported_refresh", KEYS)
+        self.assertEqual([parse("reported_refresh", x) for x in ("display", "60")], ["display", "60"])
+        for bad in ("", "45", "90", "120", "60hz", "Display"):
+            with self.assertRaises(ValueError):
+                parse("reported_refresh", bad)
+        self.assertEqual(launch_changes({"reported_refresh": "display"}), ([], {}))
+        self.assertEqual(launch_changes({"reported_refresh": "60"}), ([], {"BIFROST_ANDROID_REPORTED_REFRESH": "60"}))
+        self.assertIn("BIFROST_ANDROID_REPORTED_REFRESH", WINDOW_ENVIRONMENT)              # not passed to a sign-in window
+        self.assertTrue(valid_default("reported_refresh", "60"))
+        surface = (ROOT / "Source/System/Android/Surface/Surface.cpp").read_text()
+        self.assertIn('"BIFROST_ANDROID_REPORTED_REFRESH"', surface)
+        self.assertIn("reported_vsync_period_ns", surface)
 
     def test_the_resolution_setting_reaches_the_host_and_the_guest(self):
         import android_managed
@@ -1328,6 +1344,87 @@ class LauncherProfileTests(unittest.TestCase):
         dialog.reset_profile()
         self.assertEqual(dialog.window_mode.currentData(), "resizable")
         self.assertNotIn("window_mode", dialog.result_settings())
+
+    def test_wheel_mode_and_scroll_speed_settings_and_game_defaults(self):
+        from android_settings import KEYS, app_defaults, launch_changes, parse, valid_default
+        self.assertIn("wheel_mode", KEYS)
+        self.assertIn("scroll_speed", KEYS)
+        self.assertEqual([parse("wheel_mode", value) for value in ("scroll", "touch")], ["scroll", "touch"])
+        for bad in ("", "Scroll", "drag", "native"):
+            with self.assertRaises(ValueError):
+                parse("wheel_mode", bad)
+        self.assertEqual([parse("scroll_speed", value) for value in ("1", "2", "3", "4")], ["1", "2", "3", "4"])
+        for bad in ("", "0", "5", "1.5", "fast", 3):
+            with self.assertRaises(ValueError):
+                parse("scroll_speed", bad)
+        self.assertEqual(launch_changes({}), ([], {}))
+        self.assertEqual(launch_changes({"wheel_mode": "scroll"}), ([], {}))
+        self.assertEqual(launch_changes({"wheel_mode": "touch"}), ([], {"BIFROST_ANDROID_WHEEL_MODE": "touch"}))
+        self.assertEqual(launch_changes({"scroll_speed": "1"}), ([], {}))
+        self.assertEqual(launch_changes({"scroll_speed": "3"}), ([], {"BIFROST_ANDROID_SCROLL_SPEED": "3"}))
+        self.assertTrue(valid_default("wheel_mode", "touch") and valid_default("scroll_speed", "3"))
+        self.assertEqual(app_defaults("com.aniplex.fategrandorder.en").get("wheel_mode"), "touch")
+        self.assertEqual(app_defaults("com.aniplex.fategrandorder.en").get("scroll_speed"), "3")
+        self.assertEqual(app_defaults("com.YoStarEN.AzurLane").get("wheel_mode"), "touch")
+        self.assertEqual(app_defaults("com.YoStarEN.AzurLane").get("scroll_speed"), "3")
+        dialog = self.edit({})
+        self.assertEqual(dialog.scroll_speed.currentData(), "1")
+        self.assertNotIn("scroll_speed", dialog.result_settings())
+        dialog.scroll_speed.setCurrentIndex(dialog.scroll_speed.findData("3"))
+        self.assertEqual(dialog.result_settings()["scroll_speed"], "3")
+        dialog = self.edit({"scroll_speed": "2"})
+        self.assertEqual(dialog.scroll_speed.currentData(), "2")
+        dialog.reset_profile()
+        self.assertEqual(dialog.scroll_speed.currentData(), "1")
+        self.assertNotIn("scroll_speed", dialog.result_settings())
+        with patch("android_settings.app_defaults", return_value={"scroll_speed": "3"}):
+            dialog = self.edit({})
+            self.assertEqual(dialog.scroll_speed.currentData(), "3")
+            self.assertNotIn("scroll_speed", dialog.result_settings())
+
+    def test_window_locked_setting_locks_the_window_size(self):
+        from android_settings import KEYS, SWITCHES, launch_changes, valid
+        self.assertIn("window_locked", KEYS)
+        self.assertIn("window_locked", SWITCHES)
+        self.assertTrue(valid("window_locked", True))
+        self.assertFalse(valid("window_locked", "on"))
+        self.assertEqual(launch_changes({}), ([], {}))
+        self.assertEqual(launch_changes({"window_locked": False}), ([], {}))
+        self.assertEqual(launch_changes({"window_locked": True}), ([], {"BIFROST_ANDROID_WINDOW_LOCKED": "1"}))
+        dialog = self.edit({})
+        self.assertFalse(dialog.window_locked.isChecked())
+        self.assertNotIn("window_locked", dialog.result_settings())
+        dialog.window_locked.setChecked(True)
+        self.assertIs(dialog.result_settings()["window_locked"], True)
+        dialog = self.edit({"window_locked": True})
+        self.assertTrue(dialog.window_locked.isChecked())
+        dialog.reset_profile()
+        self.assertFalse(dialog.window_locked.isChecked())
+        self.assertNotIn("window_locked", dialog.result_settings())
+
+    def test_the_window_size_setting_pins_an_opening_size_and_defaults_to_remembered(self):
+        from android_settings import KEYS, launch_changes, parse
+        self.assertIn("window_size", KEYS)
+        for value in ("remember", "1280x720", "1920x1080", "2560x1440"):
+            self.assertEqual(parse("window_size", value), value)
+        for bad in ("", "1920", "1920*1080", "1920x1080x2", "1280x720 ", " 1280x720", "1600x900", "720x1280"):
+            with self.assertRaises(ValueError):
+                parse("window_size", bad)
+        self.assertEqual(launch_changes({}), ([], {}))
+        self.assertEqual(launch_changes({"window_size": "remember"}), ([], {}))
+        self.assertEqual(launch_changes({"window_size": "1920x1080"}), ([], {"BIFROST_ANDROID_WINDOW_SIZE": "1920x1080"}))
+        dialog = self.edit({})
+        self.assertEqual(dialog.window_size.currentData(), "remember")
+        self.assertIn("default", dialog.window_size.currentText())
+        self.assertNotIn("window_size", dialog.result_settings())
+        dialog.window_size.setCurrentIndex(dialog.window_size.findData("1920x1080"))
+        self.assertEqual(dialog.result_settings()["window_size"], "1920x1080")
+        dialog = self.edit({"window_size": "2560x1440"})
+        self.assertEqual(dialog.window_size.currentData(), "2560x1440")
+        self.assertEqual(dialog.result_settings()["window_size"], "2560x1440")
+        dialog.reset_profile()
+        self.assertEqual(dialog.window_size.currentData(), "remember")
+        self.assertNotIn("window_size", dialog.result_settings())
 
     def test_an_apps_built_in_default_is_shown_but_only_a_change_is_saved(self):
         with patch("android_settings.app_defaults", return_value={"window_mode": "keep"}):
@@ -2536,7 +2633,7 @@ class LauncherLibraryTests(unittest.TestCase):
         self.press(window, pads.LEFT_SHOULDER); self.assertEqual(tabs.currentIndex(), 0)
         self.press(window, pads.DPAD_DOWN)
         self.assertIs(self.qt.focusWidget(), dialog.window_mode)    # the everyday settings come first
-        for _ in range(8):
+        for _ in range(12):
             if self.qt.focusWidget() is dialog.stats: break
             self.press(window, pads.DPAD_DOWN)
         self.assertIs(self.qt.focusWidget(), dialog.stats)
@@ -2923,7 +3020,7 @@ class LauncherLibraryTests(unittest.TestCase):
         self.assertTrue(dialog.width() < window.width() and dialog.height() < window.height())
         rows = {row.name.text(): row for row in dialog.pad_rows}
         self.assertEqual(self.row(), "Window")                                           # the first row has the focus
-        for _ in range(5): self.press(window, pads.DPAD_DOWN)
+        for _ in range(9): self.press(window, pads.DPAD_DOWN)
         self.assertEqual(self.row(), "Back key")
         before = dialog.back.currentIndex()
         self.press(window, pads.DPAD_RIGHT)
@@ -3321,7 +3418,7 @@ class LauncherLibraryTests(unittest.TestCase):
         self.window.launcher_menu(); self.settle()
         next(row for row in self.window.sheet.rows if row.name.text() == "About Bifrost…").step(1); self.settle(lambda: self.window.sheet)
         self.assertEqual([row.name.text() for row in self.window.sheet.rows],
-                         ["Open licenses", "Tell me about new versions: on", "Close"])
+                         ["Open licenses", "Close"])
         self.window.choose_layout(True); self.settle()
         self.window.about(); self.settle(); note = self.window.sheet.note
         self.assertGreaterEqual(note.height(), note.heightForWidth(note.width()))                 # nothing is cut off
@@ -3371,8 +3468,22 @@ echo "$2" | tr -d , > {limit}; echo "saved"; echo "Note: something overrides thi
             window.sheet.close_sheet(); window.set_disk_cache_limit("lots")
             self.assertIn("from 1,073 to 68,719 MB", window.notice_text.text()); self.assertTrue(saved("68719 MB")())
 
+    def test_the_nadare_build_does_not_look_for_or_announce_releases(self):
+        import android_updates
+        window, asked = self.window, []
+        self.settings.setValue("updates/newest", "99.0.0"); self.settings.setValue("updates/checked", time.time())    # from an official copy
+        with patch.object(android_updates, "check", asked.append), \
+                patch.object(self.launcher.subprocess, "run", return_value=types.SimpleNamespace(stdout="bifrost-emu 9.8.7\n")):
+            window.watching_updates = True; window.watch_updates()
+            self.settle(lambda: window.update_look is None or window.update_look.done()); window.watch_updates()
+            window.about(); self.settle(lambda: window.sheet)
+            names, text = [row.name.text() for row in window.sheet.rows], window.sheet.note.text()
+        self.assertEqual((asked, window.update, window.notice.isVisible(), window.updates_button.text()), ([], None, False, "Updates…"))
+        self.assertFalse(any("new versions" in name for name in names)); self.assertNotIn("99.0.0", text)
+
     def test_a_newer_release_is_looked_for_and_announced_once(self):
         import android_updates
+        official = patch.object(android_updates, "NADARE_BUILD", False); official.start(); self.addCleanup(official.stop)
         window, asked, answer = self.window, [], ["9.9.0"]
         def check(root):
             asked.append(root)
@@ -7875,6 +7986,22 @@ class PackageTests(unittest.TestCase):
         if calls is None: return
         asked = [json.loads(line)["payload"]["data"] for line in calls.read_text().splitlines() if '"Inhibit"' in line]
         self.assertEqual(asked[:1], [["asgard-org.bifrost.fixture", reason]])
+
+    def test_managed_wheel_scroll_reaches_view_without_clicking(self):
+        state = self.work / "scroll-state"
+        bundle = self.work / "scroll.apkm"
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.write(self.apk("scroll", managed="ManagedScroll"), "base.apk")
+            archive.write(self.split, "split.apk")
+        self.install(bundle, state)
+        status = package.launch("org.bifrost.fixture", state, ARGS.emu.resolve(), timeout=90)
+        text = (state / "org.bifrost.fixture/managed/last-run.log").read_text()
+        self.assertEqual(status, 0, text[-30000:])
+        self.assertNotRegex(text, r"FATAL EXCEPTION|AssertionError")
+        self.assertIn("MANAGED_SCROLL_GENERIC action=8 source=8194 tool=3 x=200.0 y=200.0 h=-2.0 v=-3.0", text)
+        scrolled = [int(value) for value in re.findall(r"MANAGED_SCROLL_Y (\d+)", text)]
+        self.assertTrue(scrolled and max(scrolled) > 0, text[-30000:])
+        self.assertNotIn("MANAGED_SCROLL_CLICK", text, "a wheel step became a click")
 
     def test_managed_view_window_and_surface_lifecycle(self):
         state = self.work / "views-state"

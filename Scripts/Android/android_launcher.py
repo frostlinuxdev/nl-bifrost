@@ -24,7 +24,7 @@ import android_gamepad
 import android_paths
 import android_updates
 from android_package import PACKAGE, ROOT
-from android_settings import (BACK_KEYS, DEVICE_PROPERTIES, DISK_CACHE_LIMIT, DISK_CACHE_LIMITS, disk_cache_folder, disk_cache_used, ENTER_KEYS, GPU_NAMES, GRAPHICS_APIS, GRAPHICS_CARDS, JIT_CARRIES, JIT_DISK_CACHE_SIZES, JIT_DISK_CACHES, JIT_QUICK_STARTS, JIT_REGIONS, NETWORKS, PHONES, RESOLUTIONS, ROTATIONS, FRAME_RATES, STATS_MODES, WINDOW_MODES,
+from android_settings import (BACK_KEYS, DEVICE_PROPERTIES, DISK_CACHE_LIMIT, DISK_CACHE_LIMITS, disk_cache_folder, disk_cache_used, ENTER_KEYS, GPU_NAMES, GRAPHICS_APIS, GRAPHICS_CARDS, JIT_CARRIES, JIT_DISK_CACHE_SIZES, JIT_DISK_CACHES, JIT_QUICK_STARTS, JIT_REGIONS, NETWORKS, PHONES, RESOLUTIONS, ROTATIONS, FRAME_RATES, STATS_MODES, WINDOW_MODES, REPORTED_REFRESHES, WINDOW_SIZES, SCROLL_SPEEDS,
                               CONTROLLERS, NOTIFICATIONS,
                               device_facts, load as load_settings, save as save_settings)
 from android_processes import media_destinations, shared_folder
@@ -742,13 +742,41 @@ def settings_dialog(window, app, settings):
             self.frame_rate.setCurrentIndex(max(0, self.frame_rate.findData(settings.get("frame_rate", "display"))))
             self.frame_rate.setToolTip("How often the app's screen refreshes. Match the display: as fast as the monitor the window "
                                        "opens on (165 Hz on a 165 Hz monitor, up to 240), so a game that keeps up runs that fast. "
-                                       "60 Hz: exact for a game capped at 60 or 30 FPS, and the fix for one that runs too fast or "
-                                       "unevenly. A capped game on a monitor whose rate 60 doesn't divide into (144, 165, "
-                                       "200 Hz) skips unevenly: about 55 FPS at 165 Hz, 27 for a 30 FPS game")
+                                       "A fixed rate caps the app's frames at that many per second; 60 Hz is exact for a game "
+                                       "capped at 60 or 30 FPS. Rates that do not divide the monitor (90 FPS on 120 Hz) refresh "
+                                       "in a repeating 3:2 pattern and may look less even than a divisor")
+            self.reported_refresh = Choice()
+            for name, text in REPORTED_REFRESHES: self.reported_refresh.addItem(text, name)
+            self.reported_refresh.setCurrentIndex(max(0, self.reported_refresh.findData(settings.get("reported_refresh", "display"))))
+            self.reported_refresh.setToolTip("The refresh rate Android's display APIs report to the app, while frames still refresh "
+                                             "at the Frame rate above. Match the display reports the same rate. 60 Hz can let a "
+                                             "game set to 60 FPS run one frame per real display refresh. Opt-in: some apps expect "
+                                             "the reported rate to match their vsync")
+            self.window_size = Choice()
+            for name, text in WINDOW_SIZES: self.window_size.addItem(text, name)
+            self.window_size.setCurrentIndex(max(0, self.window_size.findData(settings.get("window_size", "remember"))))
+            self.window_size.setToolTip("The opening size of the host window, in desktop units. Remember last keeps the size "
+                                        "it had when the app last closed. A preset opens the window at that size (the desktop "
+                                        "may clamp it to the work area); the window stays resizable, and Resolution chooses how "
+                                        "many pixels the app draws at inside it")
+            self.window_locked = QCheckBox("Lock window size")
+            self.window_locked.setChecked(settings.get("window_locked", False))
+            self.window_locked.setToolTip("Keep the host window at its opening/remembered size: it cannot be resized or maximized")
+            self.scroll_speed = Choice()
+            for name, text in SCROLL_SPEEDS: self.scroll_speed.addItem(text, name)
+            self.scroll_speed.setCurrentIndex(max(0, self.scroll_speed.findData(settings.get("scroll_speed", "1"))))
+            self.scroll_speed.setToolTip("How far the mouse wheel scrolls per notch in touch-only games (1× is Lepton's "
+                                         "60 px at 720p); normal Android apps use their own scrolling")
             window_row = QHBoxLayout(); window_row.setSpacing(8)  # one row, as Resolution below
             window_row.addWidget(self.window_mode); window_row.addWidget(QLabel("Frame rate")); window_row.addWidget(self.frame_rate)
+            window_row.addWidget(QLabel("Reported rate")); window_row.addWidget(self.reported_refresh)
             window_row.addStretch(1)
             form.addRow("Window", window_row)
+            size_row = QHBoxLayout(); size_row.setSpacing(8)
+            size_row.addWidget(self.window_size); size_row.addWidget(self.window_locked)
+            size_row.addWidget(QLabel("Scroll speed")); size_row.addWidget(self.scroll_speed)
+            size_row.addStretch(1)
+            form.addRow("Window size", size_row)
             self.resolution = Choice()
             for name, text in RESOLUTIONS: self.resolution.addItem(text, name)
             self.resolution.setCurrentIndex(max(0, self.resolution.findData(settings.get("resolution", "window"))))
@@ -994,8 +1022,9 @@ def settings_dialog(window, app, settings):
             self.choices = {"window_stats_mode": self.stats_mode, "back_key": self.back, "enter_key": self.enter,
                             "jit_disk_cache": self.disk_cache, "jit_disk_cache_mb": self.disk_cache_mb, "jit_carry": self.carry, "jit_regions": self.regions,
                             "jit_quick_start": self.quick_start, "network": self.network,
-                            "window_mode": self.window_mode, "resolution": self.resolution,
+                            "window_mode": self.window_mode, "window_size": self.window_size, "scroll_speed": self.scroll_speed, "resolution": self.resolution,
                             "rotation": self.rotation, "controller": self.controller, "frame_rate": self.frame_rate,
+                            "reported_refresh": self.reported_refresh,
                             "notifications": self.notifications, "graphics_card": self.graphics_card, "graphics_api": self.graphics_api, "phone": self.phone}
             managed = app.get("launcher") == "managed_activity"
             if not managed:
@@ -1013,10 +1042,11 @@ def settings_dialog(window, app, settings):
             buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
             self.initial = (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                             self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
-                            self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
-                            self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
-                            self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData())
+                            self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.window_size.currentData(), self.window_locked.isChecked(), self.scroll_speed.currentData(),
+                            self.resolution.currentData(), self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                            self.reported_refresh.currentData(), self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(),
+                            self.menu.isChecked(), self.google.isChecked(), self.graphics_card.currentData(),
+                            self.graphics_api.currentData(), self.phone.currentData())
             # The gamepad page's rows draw their own focus; the desktop widgets get a ring.
             if getattr(window, "big", False): self.pad_page(intro, tabs, buttons, managed)
             else:
@@ -1104,6 +1134,8 @@ def settings_dialog(window, app, settings):
             pages = {
                 "General": [
                     choice("Window", self.window_mode), choice("Frame rate", self.frame_rate),
+                    choice("Reported rate", self.reported_refresh), choice("Window size", self.window_size),
+                    toggle("Lock window size", self.window_locked), choice("Scroll speed", self.scroll_speed),
                     choice("Resolution", self.resolution), choice("Rotation", self.rotation), choice("Controller", self.controller),
                     choice("Back key", self.back), choice("Enter key", self.enter),
                     toggle("Show FPS, load and temperatures", self.stats), choice("Stats layout", self.stats_mode),
@@ -1348,21 +1380,25 @@ def settings_dialog(window, app, settings):
             self.back.setCurrentIndex(0); self.enter.setCurrentIndex(0); self.disk_cache.setCurrentIndex(0)
             self.disk_cache_mb.setCurrentIndex(0); self.carry.setCurrentIndex(0); self.regions.setCurrentIndex(0); self.quick_start.setCurrentIndex(0); self.network.setCurrentIndex(0); self.window_mode.setCurrentIndex(0)
             self.resolution.setCurrentIndex(0); self.rotation.setCurrentIndex(0); self.controller.setCurrentIndex(0); self.frame_rate.setCurrentIndex(0)
+            self.reported_refresh.setCurrentIndex(0); self.window_size.setCurrentIndex(0); self.scroll_speed.setCurrentIndex(0)
+            self.window_locked.setChecked(False)
             self.menu.setChecked(self.menu_default); self.clipboard.setChecked(True); self.background.setChecked(False); self.google.setChecked(self.google_default)
             self.notifications.setCurrentIndex(0); self.graphics_card.setCurrentIndex(0); self.graphics_api.setCurrentIndex(0); self.phone.setCurrentIndex(0)
             for key, value in defaults.items():   # the app's own defaults, not the global ones
                 if key in self.choices: self.choices[key].setCurrentIndex(max(0, self.choices[key].findData(value)))
                 elif key == "window_stats": self.stats.setChecked(value)
+                elif key == "window_locked": self.window_locked.setChecked(value)
                 elif key == "menu_entry": self.menu.setChecked(value)
                 elif key == "clipboard": self.clipboard.setChecked(value)
                 elif key == "run_in_background": self.background.setChecked(value)
                 elif key == "google_account": self.google.setChecked(value)
             self.initial = (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                             self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
-                            self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                            self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
-                            self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
-                            self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData())
+                            self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.window_size.currentData(), self.window_locked.isChecked(), self.scroll_speed.currentData(),
+                            self.resolution.currentData(), self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                            self.reported_refresh.currentData(), self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(),
+                            self.menu.isChecked(), self.google.isChecked(), self.graphics_card.currentData(),
+                            self.graphics_api.currentData(), self.phone.currentData())
             self.amd_etc2.setChecked(True); self.gpu_name.setCurrentIndex(0); self.gpu_name.setEditText("")
             self.bionic_time.setCurrentIndex(0)
             self.emulator.setCurrentIndex(0); self.properties.setRowCount(0); self.error.hide()
@@ -1370,14 +1406,15 @@ def settings_dialog(window, app, settings):
         def result_settings(self):
             result = {k: v for k, v in self.settings.items() if not android_settings.property_name(k)}
             for key, value, initial in zip(("window_stats", "window_stats_mode", "back_key", "enter_key", "jit_disk_cache", "jit_disk_cache_mb", "jit_carry", "jit_regions",
-                     "jit_quick_start", "network", "window_mode", "resolution", "rotation", "controller", "frame_rate", "clipboard", "run_in_background", "notifications",
+                     "jit_quick_start", "network", "window_mode", "window_size", "window_locked", "scroll_speed", "resolution", "rotation", "controller", "frame_rate", "reported_refresh", "clipboard", "run_in_background", "notifications",
                      "menu_entry", "google_account", "graphics_card", "graphics_api", "phone"),
                     (self.stats.isChecked(), self.stats_mode.currentData(), self.back.currentData(),
                      self.enter.currentData(), self.disk_cache.currentData(), self.disk_cache_mb.currentData(), self.carry.currentData(), self.regions.currentData(),
-                     self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.resolution.currentData(),
-                     self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
-                     self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(), self.menu.isChecked(), self.google.isChecked(),
-                     self.graphics_card.currentData(), self.graphics_api.currentData(), self.phone.currentData()),
+                     self.quick_start.currentData(), self.network.currentData(), self.window_mode.currentData(), self.window_size.currentData(), self.window_locked.isChecked(), self.scroll_speed.currentData(),
+                     self.resolution.currentData(), self.rotation.currentData(), self.controller.currentData(), self.frame_rate.currentData(),
+                     self.reported_refresh.currentData(), self.clipboard.isChecked(), self.background.isChecked(), self.notifications.currentData(),
+                     self.menu.isChecked(), self.google.isChecked(), self.graphics_card.currentData(),
+                     self.graphics_api.currentData(), self.phone.currentData()),
                     self.initial):
                 if value != initial or key in result: result[key] = value
             if self.amd_etc2.isChecked(): result.pop("amd_etc2", None)
@@ -2913,7 +2950,7 @@ def build(state, application, settings=None, pads=None, *, emu=None):
                 self.show_notice(" ".join([f"Disk cache limit set to {size}. It applies the next time an app starts.", *notes]), timeout=8000)
 
         def updates_automatic(self):
-            return str(self.settings.value("updates/automatic", "true")).lower() != "false"
+            return not android_updates.NADARE_BUILD and str(self.settings.value("updates/automatic", "true")).lower() != "false"
 
         def set_updates_automatic(self, on):
             self.settings.setValue("updates/automatic", "true" if on else "false")
@@ -3801,12 +3838,13 @@ def build(state, application, settings=None, pads=None, *, emu=None):
             from qt_binding.QtCore import qVersion
             folder = license_folder()
             version = self.emulator_version()
-            newest = str(self.settings.value("updates/newest", ""))
+            newest = "" if android_updates.NADARE_BUILD else str(self.settings.value("updates/newest", ""))
             automatic = self.updates_automatic()
             def switch(): self.set_updates_automatic(not automatic); self.show_update(); self.about()
             self.show_sheet("About Bifrost", [
                 *([("Open licenses", lambda: self.open_path(folder), True, "")] if folder and not android_gamepad.in_game_mode() else []),
-                ("Tell me about new versions: " + ("on" if automatic else "off"), switch, True, ""),
+                *([] if android_updates.NADARE_BUILD else
+                  [("Tell me about new versions: " + ("on" if automatic else "off"), switch, True, "")]),
                 ("Close", None, True, "")],
                 about_text(version.replace("bifrost-emu", "Bifrost"), release_status(version.split()[-1], newest, self.updates_checked(UPDATE_RECENT)),
                            theme()["text"].name(), qt_binding.NAME, qVersion(), folder is not None and folder.name == "licenses"))

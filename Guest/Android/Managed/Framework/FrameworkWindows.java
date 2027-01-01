@@ -1100,6 +1100,21 @@ final class FrameworkWindows {
     // Touch delivery. Returns false when the Activity should receive it.
     boolean dispatchPointer(MotionEvent event) throws Exception {
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_SCROLL) {
+            // A mouse wheel goes to the topmost touchable window under the cursor, as
+            // InputDispatcher sends a scroll, so the view tree sees a generic motion event
+            // (never a touch down/up that could click).
+            Popup target = null;
+            synchronized (this) {
+                for (int i = popups.size() - 1; i >= 0; i--) {
+                    Popup popup = popups.get(i);
+                    if (!visible(popup)) continue;
+                    if ((popup.attrs.flags & WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0) continue;
+                    if (popup.frame.contains((int) event.getX(), (int) event.getY())) { target = popup; break; }
+                }
+            }
+            return target != null && deliver(target, event);
+        }
         if (action == MotionEvent.ACTION_HOVER_MOVE || action == MotionEvent.ACTION_HOVER_ENTER
                 || action == MotionEvent.ACTION_HOVER_EXIT) {
             Popup top = hit(event);

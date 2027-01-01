@@ -1113,7 +1113,7 @@ public:
       oriented_ = true;
       return 0;
     }
-    int error = resize(w, h, !fixed_w_ || ((reshape_on_rotation_ || !oriented_) && !held));
+    int error = resize(w, h, !locked_ && (!fixed_w_ || ((reshape_on_rotation_ || !oriented_) && !held)));
     if (error) {
       sdl_.SetWindowAspectRatio(window_, previous, previous);
       return error;
@@ -1219,21 +1219,33 @@ public:
     // first size is the one it keeps: a game that lays out its first screen once (Cocos2d-x) or is not resizable (its panel
     // is the opening size) is never told a second one. A portrait window opens in its own shape and is maximised afterwards
     // (restore_size), so its panel stays a phone's. Any other remembered size is applied there too.
+    // Window size (BIFROST_ANDROID_WINDOW_SIZE) pins the opening size and leaves the remembered size alone.
+    int32_t preset_w = 0, preset_h = 0;
+    const bool preset = remembered_size::parse(std::getenv("BIFROST_ANDROID_WINDOW_SIZE"), preset_w, preset_h);
+    if (preset) { width = preset_w; height = preset_h; }
+    const char *locked_env = std::getenv("BIFROST_ANDROID_WINDOW_LOCKED");
+    locked_ = locked_env && *locked_env && std::strcmp(locked_env, "0") != 0;
     size_path_.clear();
     size_pending_ = saved_maximized_ = false;
     saved_w_ = width; saved_h_ = height;
-    if (const char *state = std::getenv("BIFROST_ANDROID_WINDOW_STATE")) {
-      size_path_ = state;
-      size_pending_ = remembered_size::load(size_path_, saved_w_, saved_h_, saved_maximized_);
+    if (!preset) {
+      if (const char *state = std::getenv("BIFROST_ANDROID_WINDOW_STATE")) {
+        size_path_ = state;
+        size_pending_ = remembered_size::load(size_path_, saved_w_, saved_h_, saved_maximized_);
+        if (locked_ && size_pending_) {
+          width = saved_w_; height = saved_h_;
+          size_pending_ = saved_maximized_ = false;
+        }
+      }
     }
-    const bool maximize = saved_maximized_ && width > height;
+    const bool maximize = !locked_ && saved_maximized_ && width > height;
     auto props = sdl_.CreateProperties();
     if (!props) { sdl_.QuitSubSystem(SDL_INIT_VIDEO); return fail("window properties"); }
     bool configured = sdl_.SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title) &&
         // A maximised window's own size is the one it returns to.
         sdl_.SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, maximize ? saved_w_ : width) &&
         sdl_.SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, maximize ? saved_h_ : height) &&
-        sdl_.SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true) &&
+        sdl_.SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, !locked_) &&
         sdl_.SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MAXIMIZED_BOOLEAN, maximize) &&
         sdl_.SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true) &&
         // Buffers at the display's native pixel density; SDL scales the
@@ -1246,6 +1258,9 @@ public:
     if (!window_) { sdl_.QuitSubSystem(SDL_INIT_VIDEO); return fail("window creation"); }
     sdl_.AddEventWatch(watch_window, this);
     sdl_.SetX11EventHook(watch_x11, this);  // never called on Wayland
+    g_fit.scale.store(1.0);  // a fresh window is resizable until the app fixes its size
+    g_fit.x.store(0.0);
+    g_fit.y.store(0.0);
     declare_window_geometry();
     if (!update_ratio(width_, height_)) { close(); return fail("window size query"); }
     panel_long_ = std::max(width, height); panel_short_ = std::min(width, height);
@@ -1263,6 +1278,11 @@ public:
     const char *background = std::getenv("BIFROST_ANDROID_RUN_IN_BACKGROUND");
     run_in_background_ = background && !std::strcmp(background, "1");
     resolution_ = panel_resolution::parse(std::getenv("BIFROST_ANDROID_RESOLUTION"));
+    const char *wheel = std::getenv("BIFROST_ANDROID_WHEEL_MODE");
+    touch_wheel_ = wheel && !std::strcmp(wheel, "touch");
+    const char *scroll_speed = std::getenv("BIFROST_ANDROID_SCROLL_SPEED");
+    const int speed = scroll_speed ? std::atoi(scroll_speed) : 1;
+    gestures_.set_scroll_speed(speed >= 1 && speed <= 8 ? static_cast<float>(speed) : 1.0f);
     // Gamepads are optional: SDL reports the connected ones as added events.
     gamepads_ready_ = sdl_.InitSubSystem(SDL_INIT_GAMEPAD);
     if (!gamepads_ready_) std::fprintf(stderr, "[android-window] no gamepads: %s\n", sdl_.GetError());
@@ -1536,10 +1556,10 @@ public:
 #if defined(BIFROST_USE_SDL3)
     if (!window_) return 0;
     gesture_out_.clear();
-    gestures_.idle(static_cast<uint64_t>(monotonic_ms()), gesture_out_);
+    gestures_.tick(static_cast<uint64_t>(monotonic_ms()), gesture_out_);
     pending_.insert(pending_.end(), gesture_out_.begin(), gesture_out_.end());
     tick_cursor(monotonic_ms());
-    // Synthetic fingers of a wheel gesture go out in order, ahead of the event that came after them.
+    // Synthetic fingers of a pinch/drag gesture go out in order, ahead of the event that came after them.
     if (pending_.empty()) {
       const int result = poll_sdl(out);
       if (pending_.empty()) return result;
@@ -2096,8 +2116,9 @@ private:
     event.time_ms = time_ms;
     pending_.push_back(event);
   }
-  // Mouse wheel, trackpad pinch and middle-button drag as two-finger touch gestures (WheelGestures), queued in
-  // pending_. True when the event was used up here; a button press only lifts the fingers and goes on.
+  // Trackpad pinch and middle-button drag as two-finger touch gestures (WheelGestures), and the mouse wheel as
+  // native Android ACTION_SCROLL, queued in pending_. True when the event was used up here; a button press only
+  // lifts the fingers and goes on.
   bool gesture_event(const SDL_Event &e, SDL_WindowID id, int64_t time_ms) {
     const uint64_t now = static_cast<uint64_t>(time_ms);
     gesture_out_.clear();
@@ -2136,6 +2157,7 @@ private:
     case SDL_EVENT_MOUSE_MOTION:
       if (e.motion.windowID != id || e.motion.which == SDL_TOUCH_MOUSEID) return false;
       if (view(e.motion.x, e.motion.y, ax, ay)) { cursor_x_ = ax; cursor_y_ = ay; }
+      if (gestures_.swiping()) { gestures_.cancel(now, gesture_out_); return queue_and_return(false); }
       if (!gestures_.dragging()) return false;
       if (!(e.motion.state & SDL_BUTTON_MMASK)) gestures_.drag_end(now, gesture_out_);  // released elsewhere
       else gestures_.drag_move(cursor_x_, cursor_y_, now, gesture_out_);
@@ -2147,14 +2169,27 @@ private:
           !view(e.wheel.mouse_x, e.wheel.mouse_y, ax, ay, /*require_inside=*/true)) return true;
       cursor_x_ = ax; cursor_y_ = ay;
       const float flip = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;  // up is positive
-      const float dx = e.wheel.x * flip, dy = e.wheel.y * flip;
-      const bool shift = (sdl_.GetModState() & SDL_KMOD_SHIFT) != 0;
-      if (shift || std::fabs(dx) > std::fabs(dy)) {
-        const float step = gestures_.scroll_step();
-        gestures_.pan(-dx * step, dy * step, ax, ay, now, gesture_out_);
-      } else if (dy != 0) {
-        gestures_.zoom(std::pow(1.12, dy), ax, ay, now, gesture_out_);
+      float dx = e.wheel.x * flip, dy = e.wheel.y * flip;
+      if ((sdl_.GetModState() & SDL_KMOD_SHIFT) != 0 && dx == 0) {
+        dx = -dy;  // Shift+wheel down scrolls right, matching Android's toolbar/scroll convention.
+        dy = 0;
       }
+      if (dx == 0 && dy == 0) return true;
+      if (touch_wheel_) {
+        // Touch-only apps and games (Unity/FGO lists) ignore ACTION_SCROLL: Lepton-style held single-finger
+        // drag, 60 px per notch at 720p in 4 steps 16 ms apart, lifting 150 ms after the last wheel event.
+        gestures_.swipe(dx, dy, ax, ay, now, gesture_out_);
+        return queue_and_return(true);
+      }
+      // A wheel is a native Android ACTION_SCROLL (mouse source), not synthetic touches: no finger goes down,
+      // so a scroll never becomes a tap or click in the app.
+      gestures_.cancel(now, gesture_out_);
+      AndroidWindowEvent scroll{};
+      scroll.type = BIFROST_WINDOW_SCROLL;
+      scroll.time_ms = time_ms;
+      scroll.x = ax; scroll.y = ay;
+      scroll.scroll_x = dx; scroll.scroll_y = dy;
+      gesture_out_.push_back(scroll);
       return queue_and_return(true);
     }
 #if SDL_VERSION_ATLEAST(3, 4, 0)
@@ -2374,7 +2409,8 @@ private:
   static constexpr const char *kClipboardImage = "image/png";
   bool clipboard_image_ = false;  // poll_clipboard found another program's picture; clipboard_image_offered tells it once
   bool clipboard_own_ = false;    // the clipboard still holds the picture set_clipboard_image put there
-  // Wheel, pinch and middle-drag gestures: their synthetic fingers wait in pending_ for the next polls.
+  // Pinch and middle-drag gesturing: their synthetic fingers wait in pending_ for the next polls.
+  // The wheel itself is a BIFROST_WINDOW_SCROLL event, not a gesture.
   WheelGestures gestures_;
   std::deque<AndroidWindowEvent> pending_;
   std::vector<WheelEvent> gesture_out_;
@@ -2524,6 +2560,8 @@ private:
   PixelRatio ratio_ = std::make_shared<std::atomic<double>>(1.0);
   int32_t fixed_w_ = 0, fixed_h_ = 0;  // set_fixed_size
   int32_t resolution_ = 0;  // BIFROST_ANDROID_RESOLUTION: the fixed panel's short side in pixels, 0 follows the window
+  bool touch_wheel_ = false;  // BIFROST_ANDROID_WHEEL_MODE=touch: wheel drags one finger instead of ACTION_SCROLL
+  bool locked_ = false;       // BIFROST_ANDROID_WINDOW_LOCKED: the host window cannot be resized or maximized
   int32_t panel_long_ = 0, panel_short_ = 0;  // open()'s size in desktop units
   int32_t open_panel_w_ = 0, open_panel_h_ = 0;  // the panel set_fixed_size gave, before the Resolution setting
   int32_t area_w_ = INT32_MAX, area_h_ = INT32_MAX;  // work area limits learned from the open clamp or maximised size

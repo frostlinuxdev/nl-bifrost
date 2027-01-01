@@ -316,6 +316,8 @@ int64_t DisplayThunk::display_call_(CPU& cpu, const SymbolEntry& entry, bool tra
                 set_f32(mgr.motion_touch_major(cpu.regs[0], static_cast<size_t>(cpu.regs[1])));
             else if (n == "AMotionEvent_getTouchMinor")
                 set_f32(mgr.motion_touch_minor(cpu.regs[0], static_cast<size_t>(cpu.regs[1])));
+            else if (n == "AMotionEvent_getToolType")
+                cpu.regs[0] = static_cast<uint64_t>(mgr.motion_tool_type(cpu.regs[0]));
             else if (n == "AMotionEvent_getAxisValue")
                 set_f32(mgr.motion_axis_value(cpu.regs[0],
                                               static_cast<int>(cpu.regs[1]),

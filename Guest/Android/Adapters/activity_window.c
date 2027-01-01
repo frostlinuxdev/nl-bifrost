@@ -191,9 +191,10 @@ static void release_surface(void *window) {
 // ActivityProbe's JNI bridge to the managed-window ops of Bifrost's private
 // Android syscall 0x100E. Op 2 opens the host window and prepares this
 // thread's adapter looper; op 3 pumps host events and returns 55 words (up to
-// eight touch pointers, a joystick's axes in words 20..27, or a text or gamepad
-// device payload: kind or action in word 4, UTF-8 length in word 13, bytes from
-// word 14).
+// eight touch pointers, a joystick's axes in words 20..27, a mouse wheel's
+// AXIS_HSCROLL/AXIS_VSCROLL in words 28..29, or a text or gamepad device
+// payload: kind or action in word 4, UTF-8 length in word 13, bytes from word
+// 14).
 
 static long bifrost_window(long op, long a, long b) {
     register long x0 __asm__("x0") = op;
@@ -363,6 +364,12 @@ JNIEXPORT jint JNICALL Java_ManagedLauncher_displaySize(JNIEnv *env, jclass type
 JNIEXPORT jlong JNICALL Java_ManagedLauncher_displayPeriod(JNIEnv *env, jclass type) {
     (void)env; (void)type;
     return (jlong)bifrost_window(30, 0, 0);
+}
+// The period Android's display APIs report to apps (op 1043, away from upstream's numbers): the display clock's period
+// unless the Reported refresh rate setting (BIFROST_ANDROID_REPORTED_REFRESH) fixes it to another rate.
+JNIEXPORT jlong JNICALL Java_ManagedLauncher_reportedDisplayPeriod(JNIEnv *env, jclass type) {
+    (void)env; (void)type;
+    return (jlong)bifrost_window(1043, 0, 0);
 }
 // New desktop clipboard text into `out`, which holds BIFROST_WINDOW_CLIPBOARD_MAX bytes (op 31): its length, 0 for
 // none, or a negative errno.

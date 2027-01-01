@@ -39,8 +39,11 @@ launchers in `Launchers/`, the managed launcher and Java services in `Managed/`
   an unrelated phase. The host sets the period when the window opens (`display_refresh::period_ns`: the backend's
   `display_refresh_hz` up to 240 Hz, or `BIFROST_ANDROID_REFRESH`; `kDefaultVsyncPeriodNs`, 60 Hz rounded, otherwise)
   and Java reads it with window op 30 right after `openWindow`, before any app code. Every `openWindow` call must
-  be followed by `setDisplayPeriod(displayPeriod())`, and reported refresh rates come from the period, never a
-  literal. `eglSwapBuffers` on an Android window's EGL surface (and a Vulkan present, `vulkan_deadline`) waits
+  be followed by `setDisplayPeriod(displayPeriod())` and `setReportedPeriod(reportedDisplayPeriod())`. Expected
+  refresh rates come from the reported period (window op 1043), never a literal: it is the clock's period unless
+  `BIFROST_ANDROID_REPORTED_REFRESH` sets another rate for Android's display APIs (the Reported refresh setting).
+  That reported rate never changes the clock, `DisplayClock`, AChoreographer or present pacing, which stay on the
+  one clock grid. `eglSwapBuffers` on an Android window's EGL surface (and a Vulkan present, `vulkan_deadline`) waits
   for `present_deadline` (`present_slot`: one frame per boundary, every *n* for `eglSwapInterval(n)`, unpaced
   for 0), as SurfaceFlinger shows a buffer at the next vsync: on-time frames stay on the grid, at up to a frame
   more latency than presenting at once. A frame that missed its boundary by more than `kPresentSlackNs` goes at
@@ -431,10 +434,18 @@ launchers in `Launchers/`, the managed launcher and Java services in `Managed/`
   and Select held with a click of the right stick is the benchmark key (`take_benchmark_key`, as F9). Turning the cursor on releases A and X and centres the stick and triggers for the game. Its events are a mouse's
   (`kMouseFinger`, `kMouseSecondFinger`) in app pixels, and they hide the desktop pointer like any pad use
   (`pad_hides_pointer`). Run `make test-android-pad-cursor` and `make test-android-sdl-backend`.
-- Wheel, trackpad pinch and middle-drag input become synthetic two-finger gestures in `Window/WheelGestures`
-  (SDL-free; the SDL3 backend queues its events ahead of newer ones). Fingers never stay down: they lift on idle,
-  button press, focus loss and close. Test with `make test-android-wheel-gestures` and
-  `make test-android-sdl-backend` (the fake SDL3 in `Tests/Host/android_sdl3_fixture.c`).
+- The mouse wheel is native `BIFROST_WINDOW_SCROLL` (cursor x/y, `scroll_x`/`scroll_y` in Android
+  `AXIS_HSCROLL`/`AXIS_VSCROLL` terms), queued ahead of newer events in `pending_` and delivered as
+  `ACTION_SCROLL`/`SOURCE_MOUSE`; it must never become synthetic touch fingers, or a scroll can click. Games whose
+  touch-only lists ignore `ACTION_SCROLL` (Fate/Grand Order, Azur Lane) default `wheel_mode=touch`
+  (`BIFROST_ANDROID_WHEEL_MODE=touch`): the SDL backend then calls `WheelGestures::swipe`, a Lepton-style held
+  single-finger drag (60 px at 720p times `scroll_speed`, 1..4; FGO/Azur Lane default 3× = 180 px, in four 16 ms
+  steps, lifted 150 ms after the last notch or on mouse motion or button press) so it scrolls without clicking or
+  flinging. Trackpad pinch and middle-drag stay two-finger
+  gestures in `Window/WheelGestures` (SDL-free): fingers lift on idle, button press, focus loss and close, and a
+  wheel step cancels them first. The op-3 record carries scroll axes in words 28..29. Test with
+  `make test-android-wheel-gestures`, `make test-android-sdl-backend`, `make test-android-window-backend` and
+  `make test-android-window-plugin` (the fake SDL3 in `Tests/Host/android_sdl3_fixture.c`).
 - Host text input: an editor with a live `InputConnection` is bound to a host
   `IInputMethodSession` (`FrameworkInputMethod`; no input channel, so keys keep
   reaching views). Enter is the exception: in an editor that names an action the
@@ -453,10 +464,12 @@ launchers in `Launchers/`, the managed launcher and Java services in `Managed/`
   never edit it, or text fields stop honoring Backspace. Run
   `ActivityProbe$InputMethodProbe` (opens no window) and `test_managed_text_input`
   (in a real Wayland or X11 window).
-- Pointer icons: host pointer events are touchscreen events, which `ViewRootImpl` resolves no icon for, so after each
-  hover `FrameworkWindows` asks the hovered window's view tree on that window's thread (`View.onResolvePointerIcon`, as
-  `ViewRootImpl.updatePointerIcon` does; the Activity's decor for a hover no window takes) and `FrameworkCursors`
-  sends the nearest `BIFROST_WINDOW_CURSOR_*` shape (op 24) only when it changes. Hover is the trigger because a
+- Pointer icons: host pointer, button and hover events are touchscreen events, which `ViewRootImpl` resolves no icon
+  for, so after each hover `FrameworkWindows` asks the hovered window's view tree on that window's thread
+  (`View.onResolvePointerIcon`, as `ViewRootImpl.updatePointerIcon` does; the Activity's decor for a hover no window
+  takes) and `FrameworkCursors` sends the nearest `BIFROST_WINDOW_CURSOR_*` shape (op 24) only when it changes.
+  Wheel scrolls are `SOURCE_MOUSE` and make `ViewRootImpl` call `InputManager.setPointerIcon`, which the input service
+  accepts and drops (returns true) so mouse input never fails. Hover is the trigger because a
   touchscreen never hovers; a button-held drag keeps the last shape. `set_cursor` is an append-only optional plugin
   field (`-ENOTSUP` without it); the SDL3 backend maps shapes to SDL system cursors, frees them before SDL quits and
   shows a hidden pointer again on close. A failure stops the feature and logs `APP_CURSOR_UNAVAILABLE` once; it must

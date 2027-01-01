@@ -7,6 +7,11 @@ namespace {
 // Finger spacing limits, as fractions of the surface's smaller side.
 constexpr float kMinSpacing = 0.06f, kMaxSpacing = 0.42f;
 constexpr float kEdge = 8.0f;  // pixels kept between the fingers and the surface edge
+// Lepton's held wheel-drag: 60 px at 720p times the scroll-speed multiplier, 4 steps 16 ms apart, lifted 150 ms
+// after the last wheel event.
+constexpr float kSwipePixelsAt720 = 60.0f;
+constexpr float kSwipeStepCount = 4.0f;
+constexpr uint64_t kSwipeStepMs = 16, kSwipeIdleMs = 150;
 constexpr int32_t kDown = 0, kUp = 1, kMove = 2;
 }  // namespace
 
@@ -20,7 +25,13 @@ float WheelGestures::extent() const {
     return side > 0 ? static_cast<float>(side) : 720.0f;
 }
 
-float WheelGestures::scroll_step() const { return std::max(24.0f, 0.05f * extent()); }
+float WheelGestures::scroll_step() const {
+    return std::max(15.0f, kSwipePixelsAt720 * extent() / 720.0f) * scroll_speed_;
+}
+
+void WheelGestures::set_scroll_speed(float speed) {
+    scroll_speed_ = (std::isfinite(speed) && speed > 0.0f) ? speed : 1.0f;
+}
 
 void WheelGestures::emit(int32_t finger, int32_t action, float x, float y, uint64_t now_ms,
                          std::vector<WheelEvent>& out) const {
@@ -50,6 +61,8 @@ void WheelGestures::begin(Mode mode, float x, float y, uint64_t now_ms, std::vec
     spacing_ = base_spacing();
     mode_ = mode;
     last_ms_ = now_ms;
+    swipe_steps_left_ = 0;
+    swipe_step_accum_ = 0;
     emit(kFirstFinger, kDown, x_ - spacing_ / 2, y_, now_ms, out);
     emit(kSecondFinger, kDown, x_ + spacing_ / 2, y_, now_ms, out);
 }
@@ -65,8 +78,14 @@ void WheelGestures::place(float x, float y, float spacing, uint64_t now_ms, std:
 
 void WheelGestures::end(uint64_t now_ms, std::vector<WheelEvent>& out) {
     if (mode_ == Mode::None) return;
-    emit(kSecondFinger, kUp, x_ + spacing_ / 2, y_, now_ms, out);
-    emit(kFirstFinger, kUp, x_ - spacing_ / 2, y_, now_ms, out);
+    if (mode_ == Mode::Swipe) {
+        emit(kFirstFinger, kUp, x_, y_, now_ms, out);
+        swipe_steps_left_ = 0;
+        swipe_step_accum_ = 0;
+    } else {
+        emit(kSecondFinger, kUp, x_ + spacing_ / 2, y_, now_ms, out);
+        emit(kFirstFinger, kUp, x_ - spacing_ / 2, y_, now_ms, out);
+    }
     mode_ = Mode::None;
 }
 
@@ -116,6 +135,39 @@ void WheelGestures::pan(float dx, float dy, float x, float y, uint64_t now_ms, s
     place(nx, ny, spacing_, now_ms, out);
 }
 
+void WheelGestures::swipe(float dx, float dy, float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out) {
+    if (!std::isfinite(dx) || !std::isfinite(dy) || (dx == 0 && dy == 0)) return;
+    const float magnitude = std::max(std::fabs(dx), std::fabs(dy));
+    swipe_step_accum_ += magnitude * kSwipeStepCount;
+    const int steps = static_cast<int>(std::floor(swipe_step_accum_));
+    swipe_step_accum_ -= static_cast<float>(steps);
+    if (mode_ != Mode::Swipe) {
+        if (steps <= 0) return;  // accumulate a fractional trackpad delta until it makes a step
+        end(now_ms, out);
+        mode_ = Mode::Swipe;
+        spacing_ = 0;
+        x_ = x;
+        y_ = y;
+        last_ms_ = now_ms;
+        swipe_steps_left_ = 0;
+        swipe_next_step_ms_ = now_ms + kSwipeStepMs;
+        emit(kFirstFinger, kDown, x_, y_, now_ms, out);
+    }
+    swipe_last_wheel_ms_ = now_ms;
+    if (steps <= 0) return;
+    const float step = scroll_step() / kSwipeStepCount;
+    if (std::fabs(dy) >= std::fabs(dx)) {
+        swipe_step_x_ = 0;
+        swipe_step_y_ = (dy > 0 ? 1.0f : -1.0f) * step;
+    } else {
+        swipe_step_x_ = (dx > 0 ? -1.0f : 1.0f) * step;
+        swipe_step_y_ = 0;
+    }
+    const bool idle = swipe_steps_left_ == 0;
+    swipe_steps_left_ += steps;
+    if (idle || swipe_next_step_ms_ < now_ms) swipe_next_step_ms_ = now_ms + kSwipeStepMs;
+}
+
 void WheelGestures::drag_begin(float x, float y, uint64_t now_ms, std::vector<WheelEvent>& out) {
     end(now_ms, out);
     begin(Mode::Drag, x, y, now_ms, out);
@@ -133,6 +185,21 @@ void WheelGestures::drag_end(uint64_t now_ms, std::vector<WheelEvent>& out) {
 
 void WheelGestures::idle(uint64_t now_ms, std::vector<WheelEvent>& out) {
     if ((mode_ == Mode::Zoom || mode_ == Mode::Pan) && now_ms >= last_ms_ && now_ms - last_ms_ >= kIdleMs)
+        end(now_ms, out);
+}
+
+void WheelGestures::tick(uint64_t now_ms, std::vector<WheelEvent>& out) {
+    idle(now_ms, out);
+    if (mode_ != Mode::Swipe) return;
+    while (swipe_steps_left_ > 0 && now_ms >= swipe_next_step_ms_) {
+        x_ += swipe_step_x_;
+        y_ += swipe_step_y_;
+        emit(kFirstFinger, kMove, x_, y_, now_ms, out);
+        --swipe_steps_left_;
+        swipe_next_step_ms_ += kSwipeStepMs;
+    }
+    if (swipe_steps_left_ == 0 && now_ms >= swipe_last_wheel_ms_ &&
+        now_ms - swipe_last_wheel_ms_ >= kSwipeIdleMs)
         end(now_ms, out);
 }
 

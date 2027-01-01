@@ -1,8 +1,10 @@
 #include "System/Android/Window/WindowBackend.hpp"
+#include "System/Android/Window/RememberedSize.hpp"
 #include "Bifrost/AndroidWindowPlugin.h"
 #include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <utility>
@@ -111,6 +113,11 @@ public:
   const char *name() const noexcept override { return name_.c_str(); }
   int open(const char *title, int32_t width, int32_t height) override {
     if (!title || width <= 0 || height <= 0) return -EINVAL;
+    int32_t preset_w = 0, preset_h = 0;
+    if (remembered_size::parse(std::getenv("BIFROST_ANDROID_WINDOW_SIZE"), preset_w, preset_h)) {
+      width = preset_w;
+      height = preset_h;
+    }
     return status(api_.open(instance_, title, width, height));
   }
   void close() noexcept override { api_.close(instance_); }
@@ -186,14 +193,18 @@ public:
           ((event.action != 0 && event.action != 1 && event.action != 2 && event.action != 7) ||
            event.pointer_id < 0 || !std::isfinite(event.x) || !std::isfinite(event.y) ||
            !std::isfinite(event.pressure) || event.pressure < 0);
+      const bool bad_scroll = event.type == BIFROST_WINDOW_SCROLL &&
+          (!std::isfinite(event.x) || !std::isfinite(event.y) ||
+           !std::isfinite(event.scroll_x) || !std::isfinite(event.scroll_y) ||
+           (event.scroll_x == 0 && event.scroll_y == 0));
       // TEXT is only legal after the host started text input on a plugin that
       // can hand over the payload.
       const bool bad_text = event.type == BIFROST_WINDOW_TEXT && (!text_input_ || !api_.poll_text);
       const bool bad_gamepad = event.type == BIFROST_WINDOW_GAMEPAD && !api_.poll_gamepad;
       const bool bad_visibility = event.type == BIFROST_WINDOW_VISIBILITY && (event.action < 0 || event.action > 1);
       const bool bad_theme = event.type == BIFROST_WINDOW_THEME && (event.action < 0 || event.action > 1);
-      if (event.type < BIFROST_WINDOW_CLOSE || event.type > BIFROST_WINDOW_THEME ||
-          event.time_ms < 0 || bad_key || bad_pointer || bad_text || bad_gamepad || bad_visibility || bad_theme ||
+      if (event.type < BIFROST_WINDOW_CLOSE || event.type > BIFROST_WINDOW_SCROLL ||
+          event.time_ms < 0 || bad_key || bad_pointer || bad_scroll || bad_text || bad_gamepad || bad_visibility || bad_theme ||
           (event.type == BIFROST_WINDOW_RESIZE && (event.width <= 0 || event.height <= 0))) {
         event = {};
         return -EPROTO;

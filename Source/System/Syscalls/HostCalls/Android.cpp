@@ -172,6 +172,16 @@ int64_t syscall_android_launcher(Emulator& emu, CPU& cpu, uint64_t num) {
                                 uint32_t bits; std::memcpy(&bits, &axes[i], sizeof(bits));
                                 data[20 + i] = bits;
                             }
+                        // A mouse-wheel motion (ACTION_SCROLL, SOURCE_MOUSE) has one pointer;
+                        // words 28 and 29 carry AXIS_HSCROLL and AXIS_VSCROLL as float bits.
+                        if (manager.motion_action(event) == 8) {
+                            const float scroll[2] = {manager.motion_axis_value(event, 10, 0),
+                                                     manager.motion_axis_value(event, 9, 0)};
+                            for (unsigned i = 0; i < 2; ++i) {
+                                uint32_t bits; std::memcpy(&bits, &scroll[i], sizeof(bits));
+                                data[28 + i] = bits;
+                            }
+                        }
                     }
                     manager.queue_finish_event(manager.input_queue_handle(), event);
                 }
@@ -278,6 +288,10 @@ int64_t syscall_android_launcher(Emulator& emu, CPU& cpu, uint64_t num) {
             else if (cpu.regs[0] == 30) { // Managed display: the display clock's period in nanoseconds.
                 if (!manager.ready()) { ret_host(-ENODEV); return 0; }
                 ret_host(static_cast<uint64_t>(manager.vsync_period_ns()));
+            }
+            else if (cpu.regs[0] == 1043) { // Nadare's own number, away from upstream's: the refresh period reported to Android APIs.
+                if (!manager.ready()) { ret_host(-ENODEV); return 0; }
+                ret_host(static_cast<uint64_t>(manager.reported_vsync_period_ns()));
             }
             else if (cpu.regs[0] == 31) { // Managed clipboard: new desktop text into x1 (x2 bytes); its length, 0 none.
                 if (cpu.regs[2] < BIFROST_WINDOW_CLIPBOARD_MAX) { ret_host(-EINVAL); return 0; }

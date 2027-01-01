@@ -241,8 +241,8 @@ static void maximize(int *width, int *height) {
     if (!size || sscanf(size, "%dx%d", &w, &h) != 2) return;
     *width = w; *height = h; fake_maximized = true;
 }
-static bool external_context, high_density, create_maximized;
-SDL_PropertiesID SDL_CreateProperties(void) { external_context = high_density = create_maximized = false; return 100; }
+static bool external_context, high_density, create_maximized, resizable;
+SDL_PropertiesID SDL_CreateProperties(void) { external_context = high_density = create_maximized = false; resizable = true; return 100; }
 void SDL_DestroyProperties(SDL_PropertiesID props) { (void)props; }
 bool SDL_SetStringProperty(SDL_PropertiesID props, const char *name, const char *value) {
     (void)props; (void)name; (void)value; return true;
@@ -258,6 +258,7 @@ bool SDL_SetBooleanProperty(SDL_PropertiesID props, const char *name, bool value
     if (!strcmp(name, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN)) external_context = value;
     if (!strcmp(name, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN)) high_density = value;
     if (!strcmp(name, SDL_PROP_WINDOW_CREATE_MAXIMIZED_BOOLEAN)) create_maximized = value;
+    if (!strcmp(name, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN)) resizable = value;
     return true;
 }
 SDL_Window *SDL_CreateWindowWithProperties(SDL_PropertiesID props) {
@@ -273,6 +274,7 @@ SDL_Window *SDL_CreateWindowWithProperties(SDL_PropertiesID props) {
         if (create_maximized) maximize(&width, &height);
         w->width = width; w->height = height; w->scale = high_density ? 2 : 1;
         w->id = i + 1; windows[i] = w;
+        if (!resizable) record("window-fixed");
         record("window-create"); return (SDL_Window *)w;
     }
     return NULL;
@@ -316,7 +318,7 @@ bool SDL_GetWindowSizeInPixels(SDL_Window *window, int *width, int *height) {
     int scale = ((struct fake_window *)window)->scale;
     *width *= scale; *height *= scale; return result;
 }
-/* One-shot events for the wheel gestures: a mode "wheel#2" is delivered once, then nothing until it changes.
+/* One-shot events for the pinch/wheel gestures: a mode "wheel#2" is delivered once, then nothing until it changes.
    The cursor is at (400, 300) in a 800x600 window. */
 static char delivered_mode[64];
 /* "pad:a,b,c" plays its comma-separated gamepad events once each, in order (pad 7 unless noted). */
