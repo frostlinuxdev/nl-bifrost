@@ -301,9 +301,9 @@ def publish(path, value):
             pending.unlink(missing_ok=True)
 
 
-# System packages provisioned into every app root: WebView (ManagedLauncher)
-# and microG (Tools/Android/android_microg.py UIDS).
-RESERVED_APP_IDS = frozenset({10001, 19998, 19999})
+# System packages provisioned into every app root: WebView (ManagedLauncher), the image's own apps
+# (Tools/Android/android_system_apps.py RESERVED_IDS) and microG (Tools/Android/android_microg.py UIDS).
+RESERVED_APP_IDS = frozenset({10001, *range(19900, 19998), 19998, 19999})
 
 
 def read_app_ids(path):

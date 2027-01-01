@@ -2369,6 +2369,7 @@ public final class ManagedLauncher {
         else if (parent.webViewProvider != null) installWebView(context, parent.webViewProvider);
         if (parent != null) for (PackageInfo system : parent.systemPackages) packages.installSystem(system);
         if (parent != null && parent.session != null) packages.installPeer(parent.session);
+        installSystemApps(context);
         installMicroG(context);
         if (diagnostic) checkRuntimeServices(context, false);
         // ActivityThread.handleBindApplication's fallback when no serialized
@@ -2667,6 +2668,23 @@ public final class ManagedLauncher {
         }
     }
 
+    // The image's own apps, provisioned by Tools/Android/android_system_apps.py with an index of package, path and UID.
+    private static final String SYSTEM_APPS = "/system/etc/bifrost/system-apps.json";
+
+    private static void installSystemApps(Context system) throws Exception {
+        File index = new File(SYSTEM_APPS);
+        if (!index.isFile()) return;
+        org.json.JSONArray apps = new org.json.JSONArray(
+                new String(java.nio.file.Files.readAllBytes(index.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+        for (int i = 0; i < apps.length(); i++) {
+            org.json.JSONObject app = apps.getJSONObject(i);
+            String name = app.getString("package"), apk = app.getString("path");
+            int uid = app.getInt("uid");
+            packages.installUnhostedLazily(name, uid, apk,
+                    () -> parseSystemApp(system, name, new File(apk).getParent(), apk, uid));
+        }
+    }
+
     // microG Services and its Play Store companion, provisioned by
     // Tools/Android/android_microg.py; UIDs are reserved in android_sessions.
     private static final String[][] MICROG = {
@@ -2682,12 +2700,12 @@ public final class ManagedLauncher {
             if (!new File(apk).isFile()) continue;
             provisioned = true;
             packages.installSystemLazily(entry[0], Integer.parseInt(entry[2]), apk,
-                    () -> parseMicroG(system, entry[0], directory, apk, Integer.parseInt(entry[2])));
+                    () -> parseSystemApp(system, entry[0], directory, apk, Integer.parseInt(entry[2])));
         }
         if (diagnostic && provisioned) packages.checkMicroG(system);
     }
 
-    private static PackageInfo parseMicroG(Context system, String name, String directory, String apk, int uid)
+    private static PackageInfo parseSystemApp(Context system, String name, String directory, String apk, int uid)
             throws Exception {
         PackageInfo pkg = FrameworkParseCache.archiveInfo(system.getPackageManager(), apk,
                 PackageManager.GET_ACTIVITIES | PackageManager.GET_RECEIVERS | PackageManager.GET_SERVICES
@@ -2695,7 +2713,7 @@ public final class ManagedLauncher {
                         | PackageManager.GET_PERMISSIONS | PackageManager.GET_SIGNATURES
                         | PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.MATCH_DISABLED_COMPONENTS);
         if (pkg == null || !name.equals(pkg.packageName))
-            throw new IllegalStateException("Invalid microG package: " + apk);
+            throw new IllegalStateException("Invalid system package: " + apk);
         ApplicationInfo app = pkg.applicationInfo;
         app.sourceDir = app.publicSourceDir = apk;
         app.nativeLibraryDir = directory + "/lib/arm64";

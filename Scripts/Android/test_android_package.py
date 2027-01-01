@@ -107,6 +107,51 @@ class SharedLibraryProvisioningTests(unittest.TestCase):
                 android_framework.install_shared_libraries(root, image)
 
 
+class SystemAppProvisioningTests(unittest.TestCase):
+    def test_system_apps_install_from_the_image_and_are_verified(self):
+        import android_system_apps as apps
+        content = {"/system/app/Viewer/Viewer.apk": b"viewer", "/system/priv-app/Store/Store.apk": b"store"}
+        table = {"fixture.viewer": ("app/Viewer", 19900, hashlib.sha256(b"viewer").hexdigest()),
+                 "fixture.store": ("priv-app/Store", 1000, hashlib.sha256(b"store").hexdigest())}
+        def dump(image, remote, target, max_size=0):
+            target.write_bytes(content[remote])
+        with tempfile.TemporaryDirectory() as directory, patch.dict(apps.APPS, table, clear=True), \
+                patch("android_system_apps.dump", side_effect=dump):
+            root, image = Path(directory), Mock(**{"unpack.return_value": (Path("image"), None)})
+            apps.install(root, image)
+            store = root / "system/priv-app/Store/Store.apk"
+            self.assertEqual(store.read_bytes(), b"store")
+            self.assertEqual(store.stat().st_mode & 0o777, 0o444)  # ART rejects writable dex
+            self.assertEqual(json.loads((root / apps.INDEX).read_text()), [
+                {"package": "fixture.store", "path": "/system/priv-app/Store/Store.apk", "uid": 1000},
+                {"package": "fixture.viewer", "path": "/system/app/Viewer/Viewer.apk", "uid": 19900}])
+            self.assertEqual({name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in apps.inventory()},
+                             {name: value["sha256"] for name, value in apps.inventory().items()})
+            apps.install(root, image)
+            self.assertEqual(image.unpack.call_count, 1)
+            store.chmod(0o644)
+            store.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "Modified system app"):
+                apps.install(root, image)
+            with self.assertRaisesRegex(ValueError, "Modified system app"):
+                apps.without({"system/priv-app/Store/Store.apk": {"sha256": "x", "executable": False}})
+            store.unlink()
+            content["/system/priv-app/Store/Store.apk"] = b"other image"
+            with self.assertRaisesRegex(ValueError, "differs from the pinned image"):
+                apps.install(root, image)
+
+    def test_system_app_ids_are_never_given_to_an_installed_app(self):
+        import android_microg
+        import android_sessions
+        import android_system_apps as apps
+        ids = {value[1] for value in apps.APPS.values() if value[1] >= 10000}
+        self.assertLessEqual(ids, apps.RESERVED_IDS)
+        self.assertLessEqual(apps.RESERVED_IDS, android_sessions.RESERVED_APP_IDS)
+        self.assertTrue(ids and ids <= android_sessions.RESERVED_APP_IDS)
+        self.assertFalse(ids & set(android_microg.UIDS.values()))
+        self.assertFalse(set(apps.APPS) & set(android_microg.PACKAGES))
+
+
 class UriFrameworkTests(unittest.TestCase):
     def test_opt_in_requires_a_build_for_the_current_framework(self):
         import android_framework as framework
@@ -141,7 +186,8 @@ class BionicCompatibilityTests(unittest.TestCase):
             target.write_bytes(shell); target.chmod(0o755)
         for setting in (patch('android_framework.SHELL_SHA256', hashlib.sha256(shell).hexdigest()),
                         patch('android_framework.install_shell', side_effect=install),
-                        patch('android_framework.install_shared_libraries')):
+                        patch('android_framework.install_shared_libraries'),
+                        patch('android_system_apps.install')):
             setting.start()
             self.addCleanup(setting.stop)
     def make_root(self, root):
@@ -160,6 +206,7 @@ class BionicCompatibilityTests(unittest.TestCase):
 
     def test_existing_framework_upgrade_is_verified_and_idempotent(self):
         import android_framework
+        import android_system_apps
         from android_media import BIONIC_LINKS
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -171,7 +218,8 @@ class BionicCompatibilityTests(unittest.TestCase):
                                                 **android_framework.command_inventory(),
                                                 **android_framework.shared_library_inventory(),
                                                 **android_framework.media_extractor_inventory(),
-                                                android_framework.PLATFORM_COMPAT: android_framework.platform_compat_inventory()})
+                                                android_framework.PLATFORM_COMPAT: android_framework.platform_compat_inventory(),
+                                                **android_system_apps.inventory()})
                 compat = root / android_framework.PLATFORM_COMPAT
                 self.assertEqual(hashlib.sha256(compat.read_bytes()).hexdigest(),
                                  android_framework.PLATFORM_COMPAT_SHA256)

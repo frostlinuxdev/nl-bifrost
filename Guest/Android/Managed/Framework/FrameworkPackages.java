@@ -236,7 +236,10 @@ final class FrameworkPackages {
     // A provisioned system package whose archive is parsed on first lookup
     // (GmsCore takes about 1.8 s in the JIT); most apps never ask for it.
     private final Map<String, java.util.concurrent.Callable<PackageInfo>> pendingSystem = new ConcurrentHashMap<>();
-    private final Map<Integer, String> pendingUids = new ConcurrentHashMap<>();
+    private final Map<String, Integer> pendingUids = new ConcurrentHashMap<>();
+    // Provisioned packages that no session runs: known by name, UID and in the package lists, and never the answer to an
+    // implicit Intent or an authority lookup, which would name a component that cannot start.
+    private final java.util.Set<String> unhosted = ConcurrentHashMap.newKeySet();
 
     private final Map<String, String> pendingPaths = new ConcurrentHashMap<>();
 
@@ -244,7 +247,12 @@ final class FrameworkPackages {
         if (systemPackages.containsKey(name)) return;
         pendingSystem.put(name, loader);
         pendingPaths.put(name, apk);
-        pendingUids.put(uid, name);
+        pendingUids.put(name, uid);
+    }
+
+    void installUnhostedLazily(String name, int uid, String apk, java.util.concurrent.Callable<PackageInfo> loader) {
+        unhosted.add(name);
+        installSystemLazily(name, uid, apk, loader);
     }
 
     private PackageInfo system(String name) {
@@ -257,13 +265,21 @@ final class FrameworkPackages {
         return systemPackages.values();
     }
 
+    // The system packages whose components a session can run. Does not parse the others.
+    private List<PackageInfo> hostedSystem() {
+        for (String name : new ArrayList<>(pendingSystem.keySet())) if (!unhosted.contains(name)) materialize(name);
+        List<PackageInfo> hosted = new ArrayList<>();
+        for (PackageInfo pkg : systemPackages.values()) if (!unhosted.contains(pkg.packageName)) hosted.add(pkg);
+        return hosted;
+    }
+
     // Every package of this session for the pm command. A package still pending keeps its archive unparsed.
     org.json.JSONArray commandList() throws org.json.JSONException {
         org.json.JSONArray list = new org.json.JSONArray();
         for (PackageInfo pkg : systemPackages.values()) list.put(commandEntry(pkg));
-        for (Map.Entry<Integer, String> entry : pendingUids.entrySet())
-            list.put(new org.json.JSONObject().put("name", entry.getValue()).put("uid", (int) entry.getKey())
-                    .put("system", true).put("paths", new org.json.JSONArray().put(pendingPaths.get(entry.getValue()))));
+        for (Map.Entry<String, Integer> entry : pendingUids.entrySet())
+            list.put(new org.json.JSONObject().put("name", entry.getKey()).put("uid", (int) entry.getValue())
+                    .put("system", true).put("paths", new org.json.JSONArray().put(pendingPaths.get(entry.getKey()))));
         if (installed != null) list.put(commandEntry(installed));
         return list;
     }
@@ -287,7 +303,7 @@ final class FrameworkPackages {
             throw new IllegalStateException("Cannot load system package " + name, error);
         }
         pendingSystem.remove(name);
-        pendingUids.values().remove(name);
+        pendingUids.remove(name);
     }
 
     PackageInfo systemPackage(String name) {
@@ -509,11 +525,15 @@ final class FrameworkPackages {
                     return pkg == null ? -1 : pkg.applicationInfo.uid;
                 }
                 case "getPackagesForUid": {
-                    String name = packageForUid((Integer) a[0]);
-                    return name == null ? null : new String[] {name};
+                    List<String> names = packagesForUid((Integer) a[0]);
+                    return names.isEmpty() ? null : names.toArray(new String[0]);
                 }
-                case "getNameForUid":
-                    return packageForUid((Integer) a[0]);
+                case "getNameForUid": {
+                    // A shared user ID answers with its own name, "android.uid.system:1000".
+                    String name = packageForUid((Integer) a[0]);
+                    PackageInfo owner = name != null && unhosted.contains(name) ? system(name) : null;
+                    return owner == null || owner.sharedUserId == null ? name : owner.sharedUserId + ":" + a[0];
+                }
                 case "getReceiverInfo":
                     return activityInfo((ComponentName) a[0], ((Number) a[1]).longValue(),
                             (Integer) a[2], installed == null ? null : installed.receivers);
@@ -645,17 +665,23 @@ final class FrameworkPackages {
         return component;
     }
 
-    // Every package here has its own UID (no shared user IDs).
-    private String packageForUid(int uid) {
+    // The packages of a UID, by name. Only the image's own apps share one (android_system_apps.py).
+    private List<String> packagesForUid(int uid) {
+        java.util.TreeSet<String> names = new java.util.TreeSet<>();
         PackageInfo pkg = installed;
-        if (pkg != null && pkg.applicationInfo.uid == uid) return pkg.packageName;
-        String pending = pendingUids.get(uid);
-        if (pending != null) return pending;
+        if (pkg != null && pkg.applicationInfo.uid == uid) names.add(pkg.packageName);
+        for (Map.Entry<String, Integer> pending : pendingUids.entrySet())
+            if (pending.getValue() == uid) names.add(pending.getKey());
         for (PackageInfo system : systemPackages.values())
-            if (system.applicationInfo.uid == uid) return system.packageName;
+            if (system.applicationInfo.uid == uid) names.add(system.packageName);
         for (PackageInfo peer : peers.values())
-            if (peer.applicationInfo.uid == uid) return peer.packageName;
-        return null;
+            if (peer.applicationInfo.uid == uid) names.add(peer.packageName);
+        return new ArrayList<>(names);
+    }
+
+    private String packageForUid(int uid) {
+        List<String> names = packagesForUid(uid);
+        return names.isEmpty() ? null : names.get(0);
     }
 
     private boolean packageMatches(String name, long flags, int userId) {
@@ -932,7 +958,7 @@ final class FrameworkPackages {
             }
             return results;
         }
-        List<PackageInfo> packages = new ArrayList<>(allSystem());
+        List<PackageInfo> packages = hostedSystem();
         if (installed != null) packages.add(installed);
         for (PackageInfo pkg : packages) {
             if (findPackage(pkg.packageName, flags, userId) == null || pkg.providers == null
@@ -1057,12 +1083,16 @@ final class FrameworkPackages {
                     || FrameworkNotificationConsent.POST_NOTIFICATIONS.equals(permission)
                             && FrameworkNotificationConsent.granted(pkg)
                     ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
-        String pending = pendingUids.get(uid);
-        if (pending != null) materialize(pending);
-        for (PackageInfo system : systemPackages.values())
-            if (system.applicationInfo.uid == uid && (pkg == null || !pkg.packageName.equals(system.packageName)))
-                return systemGranted(system, permission) ? PackageManager.PERMISSION_GRANTED
-                        : PackageManager.PERMISSION_DENIED;
+        for (Map.Entry<String, Integer> pending : new ArrayList<>(pendingUids.entrySet()))
+            if (pending.getValue() == uid) materialize(pending.getKey());
+        // A shared UID holds what any of its packages was granted.
+        boolean owned = false;
+        for (PackageInfo system : systemPackages.values()) {
+            if (system.applicationInfo.uid != uid || (pkg != null && pkg.packageName.equals(system.packageName))) continue;
+            if (systemGranted(system, permission)) return PackageManager.PERMISSION_GRANTED;
+            owned = true;
+        }
+        if (owned) return PackageManager.PERMISSION_DENIED;
         for (PackageInfo peer : peers.values()) {
             if (peer.applicationInfo.uid != uid || peer.requestedPermissions == null) continue;
             for (int i = 0; i < peer.requestedPermissions.length; i++)
@@ -1214,7 +1244,7 @@ final class FrameworkPackages {
             PackageInfo pkg = findPackage(intent.getPackage(), flags, userId);
             if (pkg != null) candidates.add(pkg);
         } else {
-            candidates.addAll(allSystem());
+            candidates.addAll(hostedSystem());
             candidates.addAll(peers.values());
             if (installed != null) candidates.add(installed);
         }
@@ -1281,7 +1311,7 @@ final class FrameworkPackages {
             PackageInfo pkg = findPackage(intent.getPackage(), flags, userId);
             if (pkg != null) candidates.add(pkg);
         } else {
-            candidates.addAll(allSystem());
+            candidates.addAll(hostedSystem());
             candidates.addAll(peers.values());
             if (installed != null) candidates.add(installed);
         }
@@ -1338,7 +1368,7 @@ final class FrameworkPackages {
         List<PackageInfo> all = new ArrayList<>();
         if (installed != null) all.add(installed);
         if (findDeclared(all, authority) == null) {
-            all.clear(); all.addAll(allSystem()); all.addAll(peers.values());
+            all.clear(); all.addAll(hostedSystem()); all.addAll(peers.values());
         }
         return findDeclared(all, authority);
     }

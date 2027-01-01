@@ -28,6 +28,7 @@ import file_digests
 import android_bionic_time
 import android_crash
 import android_framework
+import android_system_apps
 import android_google
 import android_microg
 import android_notify
@@ -1454,6 +1455,7 @@ def prepare_root(app, metadata, code, installed_root, framework, art, adapters, 
             backup = managed / "previous-rootfs"
             if backup.exists(): remove_runtime(backup)
             android_framework.protect_shared_libraries(root)
+            android_system_apps.protect(root)
             for package in (metadata["package"], *SYSTEM_PACKAGES): ensure_app_data(root, package)
             return root, environment
     backup = managed / "previous-rootfs"

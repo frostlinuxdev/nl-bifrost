@@ -196,6 +196,7 @@ public final class FrameworkPackagesProbe {
         }
         check(remote.equals(remote) && !remote.equals(new Object())
                 && remote.hashCode() == System.identityHashCode(remote), "local proxy identity broken");
+        checkSystemApps(context, packages, pm);
         // Installing keeps its own snapshot, independently of the launcher's LoadedApk objects.
         app.sourceDir = "mutated by app";
         pkg.services[0].metaData.clear();
@@ -203,6 +204,42 @@ public final class FrameworkPackagesProbe {
                 && pm.getApplicationInfo(NAME, 0).sourceDir.endsWith("base.apk"), "install snapshot aliases launcher");
         System.out.println("FRAMEWORK_PACKAGE_CONTRACT_OK checks=" + checks);
         System.out.println("FRAMEWORK_OK");
+    }
+
+    // Provisioned apps that no session runs, two of them sharing a UID.
+    private static void checkSystemApps(Context context, FrameworkPackages packages, PackageManager pm) throws Exception {
+        int[] parsed = {0};
+        for (String name : new String[] {"fixture.one", "fixture.two", "fixture.alone"}) {
+            boolean shared = !name.equals("fixture.alone");
+            int uid = shared ? 19900 : 19901;
+            packages.installUnhostedLazily(name, uid, "/system/app/" + name + ".apk", () -> {
+                parsed[0]++;
+                PackageInfo pkg = new PackageInfo();
+                pkg.packageName = name;
+                pkg.sharedUserId = shared ? "fixture.uid" : null;
+                ApplicationInfo app = pkg.applicationInfo = new ApplicationInfo();
+                app.packageName = name;
+                app.uid = uid;
+                app.enabled = true;
+                app.flags = ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_INSTALLED;
+                app.sourceDir = app.publicSourceDir = "/system/app/" + name + ".apk";
+                pkg.activities = new ActivityInfo[] {component(new ActivityInfo(), app, "Viewer")};
+                return pkg;
+            });
+        }
+        check(Arrays.equals(pm.getPackagesForUid(19900), new String[] {"fixture.one", "fixture.two"}),
+                "shared UID lost a package");
+        android.content.Intent view = new android.content.Intent("fixture.VIEW");
+        check(pm.queryIntentActivities(view, 0).isEmpty() && pm.resolveContentProvider("fixture.authority", 0) == null,
+                "implicit lookup answered");
+        check(parsed[0] == 0, "an implicit lookup parsed the system apps");
+        check("fixture.uid:19900".equals(pm.getNameForUid(19900)) && "fixture.alone".equals(pm.getNameForUid(19901)),
+                "UID name incorrect");
+        check(pm.getPackageUid("fixture.two", 0) == 19900
+                && (pm.getApplicationInfo("fixture.two", 0).flags & ApplicationInfo.FLAG_SYSTEM) != 0, "system app lookup");
+        check(pm.getInstalledPackages(0).size() == 4 && pm.getInstalledPackages(PackageManager.MATCH_SYSTEM_ONLY).size() == 3
+                && parsed[0] == 3, "package list lacks the system apps");
+        check(pm.queryIntentActivities(view, 0).isEmpty(), "an app that cannot run answered an implicit Intent");
     }
 
     public static void main(String[] args) {

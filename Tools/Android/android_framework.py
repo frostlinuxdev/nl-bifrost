@@ -21,6 +21,7 @@ from android_media import (ROOT, IMAGE_SHA256, SystemImage, image_archive, extra
 import android_art
 import download_progress
 import android_codecs
+import android_system_apps
 
 # Classpath order comes from the image's own boot image files (see
 # boot_classpaths): the primary boot.oat records its jars in the
@@ -273,7 +274,8 @@ def without_shared_libraries(files):
 
 
 def without_shell(files):
-    files = without_commands(without_media_extractor(without_shared_libraries(without_bionic_links(files))))
+    files = android_system_apps.without(without_commands(without_media_extractor(
+        without_shared_libraries(without_bionic_links(files)))))
     if "system/bin/sh" in files and files.pop("system/bin/sh") != shell_inventory():
         raise ValueError("Modified Android shell")
     if PLATFORM_COMPAT in files and files.pop(PLATFORM_COMPAT) != platform_compat_inventory():
@@ -338,6 +340,7 @@ def install_additions(root, image):
     install_shared_libraries(root, image)
     install_media_extractor(root, image)
     install_platform_compat(root, image)
+    android_system_apps.install(root, image)
 
 
 def image_has(system, path):
@@ -488,7 +491,7 @@ def framework_linker_configuration(apexes, paths):
 def in_place_inventory():
     """Manifest entries of the files this version adds to an existing runtime after its image pin."""
     return {**BIONIC_LINKS, "system/bin/sh": shell_inventory(), **command_inventory(), **shared_library_inventory(),
-            **media_extractor_inventory(), PLATFORM_COMPAT: platform_compat_inventory()}
+            **media_extractor_inventory(), PLATFORM_COMPAT: platform_compat_inventory(), **android_system_apps.inventory()}
 
 
 def existing_metadata(destination):
