@@ -18,6 +18,10 @@ constexpr float kSwipeDrift = 0.1f;   // how far the pointer may drift before th
 // The finger stays down between the notches of a slowly turned wheel: each lift would be a press of its own to the app. It is
 // short of a long press. kSwipeRegripMs is the gap before it goes down again elsewhere, so the app sees two touches.
 constexpr uint64_t kSwipeStepMs = 8, kSwipeIdleMs = 350, kSwipeRegripMs = 24;
+// How much of the surface is free ahead of the finger when it takes hold: at most half for the first hold, which should stay near
+// the pointer. A scroll that ran into the edge gets more, as each hold is another press to the app; not all of it, as the bars
+// at the surface's edges are seldom part of the list.
+constexpr float kSwipeFirstRoom = 0.5f, kSwipeRegripRoom = 0.77f;
 constexpr int32_t kDown = 0, kUp = 1, kMove = 2;
 }  // namespace
 
@@ -142,12 +146,13 @@ void WheelGestures::pan(float dx, float dy, float x, float y, uint64_t now_ms, s
 void WheelGestures::swipe_grip(float room, uint64_t now_ms, std::vector<WheelEvent>& out) {
     const auto start = [&](float at, float left, int32_t size) {
         if (size <= 2 * kEdge) return at;
-        const float low = kEdge, high = static_cast<float>(size) - kEdge, back = std::min(room, (high - low) / 2);
+        const float low = kEdge, high = static_cast<float>(size) - kEdge, back = std::min(room, (high - low) * (swipe_ran_out_ ? kSwipeRegripRoom : kSwipeFirstRoom));
         return left > 0 ? std::clamp(at, low, high - back) : left < 0 ? std::clamp(at, low + back, high) : at;
     };
     x_ = start(swipe_at_x_, swipe_left_x_, width_);
     y_ = start(swipe_at_y_, swipe_left_y_, height_);
     swipe_down_ = true;
+    swipe_ran_out_ = false;
     emit(kFirstFinger, kDown, x_, y_, now_ms, out);
 }
 
@@ -167,6 +172,7 @@ void WheelGestures::swipe(float dx, float dy, float x, float y, uint64_t now_ms,
         if (std::fabs(notches) < kSwipeStart) return;
         end(now_ms, out);
         mode_ = Mode::Swipe;
+        swipe_ran_out_ = false;
         spacing_ = 0;
         swipe_next_step_ms_ = 0;
     }
@@ -175,6 +181,7 @@ void WheelGestures::swipe(float dx, float dy, float x, float y, uint64_t now_ms,
     const float drift = kSwipeDrift * extent();
     if (swipe_down_ && (std::fabs(x - swipe_at_x_) > drift || std::fabs(y - swipe_at_y_) > drift)) {
         swipe_lift(now_ms, out);
+        swipe_ran_out_ = false;
         swipe_left_x_ = swipe_left_y_ = 0;
         swipe_next_step_ms_ = now_ms + kSwipeRegripMs;
     } else if (swipe_left_x_ == 0 && swipe_left_y_ == 0) {
@@ -191,7 +198,7 @@ void WheelGestures::swipe(float dx, float dy, float x, float y, uint64_t now_ms,
 // One step of the glide, at the time it was due.
 void WheelGestures::swipe_step(uint64_t due_ms, std::vector<WheelEvent>& out) {
     swipe_next_step_ms_ = due_ms + kSwipeStepMs;
-    if (!swipe_down_) return swipe_grip(extent() / 2, due_ms, out);
+    if (!swipe_down_) return swipe_grip(swipe_ran_out_ ? static_cast<float>(std::max(width_, height_)) : extent() / 2, due_ms, out);
     const bool vertical = swipe_left_y_ != 0;
     float &left = vertical ? swipe_left_y_ : swipe_left_x_, &at = vertical ? y_ : x_;
     const float way = std::fabs(left), step = std::clamp(way * kSwipeEase, kSwipeSlowest * extent(), kSwipeFastest * extent());
@@ -205,6 +212,7 @@ void WheelGestures::swipe_step(uint64_t due_ms, std::vector<WheelEvent>& out) {
     }
     if (next != wanted) {  // out of room: take hold again
         swipe_lift(due_ms, out);
+        swipe_ran_out_ = true;
         if (std::fabs(left) < kSwipeTap * extent()) left = 0;
         swipe_next_step_ms_ = due_ms + kSwipeRegripMs;
     }

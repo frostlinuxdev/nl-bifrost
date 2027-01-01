@@ -66,6 +66,7 @@ private:
     void swipe_lift(uint64_t now_ms, std::vector<WheelEvent>& out);
     void swipe_step(uint64_t due_ms, std::vector<WheelEvent>& out);
     bool swipe_down_ = false;  // off while it is moved to where it has room
+    bool swipe_ran_out_ = false;  // it was lifted at the edge, in the middle of a scroll
     float swipe_left_x_ = 0, swipe_left_y_ = 0, swipe_at_x_ = 0, swipe_at_y_ = 0;
     float swipe_start_ = 0;  // a trackpad's small deltas before the finger goes down
     float scroll_speed_ = 1.0f;

@@ -279,7 +279,7 @@ int main() {
             if (e.action == kUp) lifted = e.time_ms;
             y = e.y;
         }
-        assert(touch >= 36 && near(moved, way * 1800, 36) && count(out, kDown) == count(out, kUp) && count(out, kDown) <= 7 && !s.active());
+        assert(touch >= 36 && near(moved, way * 1800, 36) && count(out, kDown) == count(out, kUp) && count(out, kDown) <= 5 && !s.active());
     }
     // The pointer may drift while the wheel turns; once it is somewhere else, the next notch takes hold there.
     {
