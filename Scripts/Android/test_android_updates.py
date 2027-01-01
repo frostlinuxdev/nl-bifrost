@@ -70,7 +70,8 @@ class UpdateTests(unittest.TestCase):
     def test_a_version_may_end_in_nadares_build_number(self):
         self.assertEqual(update.version_key("2.6.1-1"), update.version_key("2.6.1"))
         self.assertEqual(update.version_key("2.7.0-rc.1-12"), update.version_key("2.7.0-rc.1"))
-        for wrong in ("2.6.1-0", "2.6.1-01", "2.6.1-", "2.6.1-1-1", "2.6.1-x"):
+        self.assertEqual(update.version_key("2.8.2-270101-2"), update.version_key("2.8.2"))
+        for wrong in ("2.6.1-0", "2.6.1-01", "2.6.1-", "2.6.1-1-0", "2.6.1-1-1-1", "2.6.1-x"):
             self.assertIsNone(update.version_key(wrong), wrong)
 
     def test_unsupported_layouts_never_offer_installer(self):

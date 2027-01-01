@@ -32,7 +32,8 @@ ASGARD_TREE = "share/bifrost/asgard"
 SHA = r"[0-9a-f]{64}"
 VERSION = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})"
                      r"(?:-(alpha|beta|rc)(?:\.(0|[1-9][0-9]{0,8}))?)?"
-                     r"(?:-[1-9][0-9]{0,7})?")      # the date of a Nadare build (2.8.2-20270107); it does not order releases
+                     r"(?:-[1-9][0-9]{0,7}(?:-[1-9][0-9]?)?)?")      # a Nadare build's date (2.8.2-270107, a second one that day
+    # 2.8.2-270107-2); it does not order releases
 MAX_INSTALLER = 1024 * 1024 * 1024
 MAX_RELEASES = 4 * 1024 * 1024
 CDN = {"release-assets.githubusercontent.com", "objects.githubusercontent.com"}

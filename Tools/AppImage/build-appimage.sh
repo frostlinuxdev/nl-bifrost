@@ -20,7 +20,7 @@ PYTHON_SHA256=6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461
 PYTHON_LIBRARIES="bzip2 expat libedit libffi liblzma libuuid mpdecimal ncurses openssl-3 sqlite zlib"
 PYTHON_LICENSES_SHA256=ca3551763a65f83d1a88df49d3087c7a962b5346704eb76db044552213a466eb
 PYSIDE_VERSION=6.12.0
-BUILD_DATE=20270101      # of this nl-bifrost; two builds never share one, because Nadare updates to a higher number only
+BUILD_DATE=270101      # of this nl-bifrost, YYMMDD; a second release on one day is 270101-2, because Nadare updates to a higher one only
 cd "$ROOT"
 
 DISTROBOX=${APPIMAGE_DISTROBOX:-}
@@ -36,7 +36,7 @@ if [ -n "$dirty" ]; then
     exit 1
 fi
 version=$(sed -n 's/.*VERSION *= *"\([^"]*\)".*/\1/p' Include/Bifrost/Version.hpp | head -n 1)
-release=$version-$BUILD_DATE      # 2.8.2-20270107: what the installer shows and records
+release=$version-$BUILD_DATE      # 2.8.2-270107: what the installer shows and records
 
 echo "== Android parts built on this machine (each step keeps what is current)"
 python3 Tools/Android/fetch-aapt2.py

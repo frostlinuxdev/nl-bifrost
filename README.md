@@ -5,7 +5,7 @@
 >
 > Nearly all of the work is theirs; this adds a few patches for Nadare. Report problems with this build
 > [to Nadare](https://github.com/frostlinuxdev/nadare/issues), not to them. The rest of this page, with its links and badges, is the original project's.
-> A release is named after the Bifrost version it is built from and its build date, like `2.8.2-20270107`.
+> A release is named after the Bifrost version it is built from and its build date, like `2.8.2-270107`.
 
 <div align="center">
 
