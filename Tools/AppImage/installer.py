@@ -46,7 +46,8 @@ def load_json(path, default):
 
 
 BUILD = load_json(APPDIR / "BUILD.json", {})
-VERSION = BUILD.get("version") or "unknown"
+VERSION = BUILD.get("version") or "unknown"       # nl-bifrost's own, a date
+BASE = BUILD.get("bifrost") or "unknown"          # the Bifrost version it is built from
 ENTRY = "bifrost-asgard.desktop"
 ICONS = "share/icons/hicolor/scalable/apps"
 RECORD = "share/bifrost/appimage-install.json"
@@ -660,7 +661,7 @@ def window(args):
     icon = QIcon(str(APPDIR / "bifrost-emu-icon.svg"))
     application.setWindowIcon(icon)
     root = Window()
-    root.setWindowTitle(f"Bifrost {VERSION} (Nadare build) installer")
+    root.setWindowTitle(f"nl-bifrost {VERSION} installer (Bifrost {BASE})")
     dark = root.palette().window().color().lightness() < 128
     accent, tint, muted, edge = (("#8de2cf", "#203d39", "#bdc9c8", "#586463") if dark else
                                  ("#21665e", "#e4f3ed", "#536360", "#bfcac6"))

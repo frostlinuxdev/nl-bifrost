@@ -42,7 +42,7 @@ Guest test programs build with `make setup-tests`, or one at a time with
 ### The installer AppImage
 
 ```bash
-Tools/AppImage/build-appimage.sh    # writes build/appimage/nl-bifrost-<version>-<build>-x86_64.AppImage
+Tools/AppImage/build-appimage.sh    # writes build/appimage/nl-bifrost-<release>-x86_64.AppImage
 ```
 
 It needs Docker and `appimagetool`, plus what `make android-provision` needs. The emulator, SDL3, a small Java runtime,

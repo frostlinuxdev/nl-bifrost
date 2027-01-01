@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the installer AppImage: build/appimage/nl-bifrost-<version>-<build>-x86_64.AppImage, and its .sha256.
+# Builds the installer AppImage: build/appimage/nl-bifrost-<release>-x86_64.AppImage, and its .sha256.
 #
 #   Tools/AppImage/build-appimage.sh
 #   APPIMAGE_DISTROBOX=NAME Tools/AppImage/build-appimage.sh   # build the native part in that Ubuntu 24.04 distrobox
@@ -20,7 +20,9 @@ PYTHON_SHA256=6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461
 PYTHON_LIBRARIES="bzip2 expat libedit libffi liblzma libuuid mpdecimal ncurses openssl-3 sqlite zlib"
 PYTHON_LICENSES_SHA256=ca3551763a65f83d1a88df49d3087c7a962b5346704eb76db044552213a466eb
 PYSIDE_VERSION=6.12.0
-NADARE_BUILD=1        # counts Nadare's builds of one Bifrost version; back to 1 with the next version
+# nl-bifrost's own number: the release date, whatever Bifrost's version is. 2027.1.7-1, -2 are test builds of 2027.1.7 and
+# count as older than it. It is always above Bifrost's own 2.x, which Nadare installed before.
+RELEASE=2027.1.7-1
 cd "$ROOT"
 
 DISTROBOX=${APPIMAGE_DISTROBOX:-}
@@ -36,7 +38,7 @@ if [ -n "$dirty" ]; then
     exit 1
 fi
 version=$(sed -n 's/.*VERSION *= *"\([^"]*\)".*/\1/p' Include/Bifrost/Version.hpp | head -n 1)
-release=$version-$NADARE_BUILD      # 2.8.2-2: what the installer shows and records, so that two builds of one version differ
+release=$RELEASE      # what the installer shows and records
 
 echo "== Android parts built on this machine (each step keeps what is current)"
 python3 Tools/Android/fetch-aapt2.py
@@ -143,7 +145,7 @@ echo "$release" > "$app/VERSION"
 runtime_stamp=$(cd "$app/runtime" && find . -type f -printf '%P %s\n' | LC_ALL=C sort | sha256sum | cut -c1-16)
 asgard_stamp=$("$python" -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import installer
 print(installer.asgard_stamp(sys.argv[2]))' "$app" "$asgard")
-printf '{"version": "%s", "revision": "%s", "committed": %s, "runtime": "%s", "asgard_stamp": "%s"}\n' "$release" \
+printf '{"version": "%s", "bifrost": "%s", "revision": "%s", "committed": %s, "runtime": "%s", "asgard_stamp": "%s"}\n' "$release" "$version" \
     "$(git rev-parse --short=8 HEAD)" "$(git log -1 --format=%ct HEAD)" "$runtime_stamp" "$asgard_stamp" > "$app/BUILD.json"
 cp -a "$out/licenses/." "$app/licenses/"
 cp LICENSE "$app/licenses/bifrost-emu-0BSD.txt"
@@ -152,7 +154,7 @@ cp ThirdParty/zlib/LICENSE "$app/licenses/zlib-LICENSE.txt"
 cp "$app/runtime/python/lib/python3.12/LICENSE.txt" "$app/licenses/python-LICENSE.txt"
 for library in $PYTHON_LIBRARIES; do cp "$texts/$library.txt" "$app/licenses/python-$library-LICENSE.txt"; done
 cat > "$app/licenses/README.txt" <<EOF
-bifrost-emu $version
+nl-bifrost $release, from bifrost-emu $version
 
 The installer copies this folder to share/bifrost/licenses, beside what it installs. bifrost-emu's own code is under the 0BSD license (bifrost-emu-0BSD.txt); parts of its Android layer are Apache-2.0
 (bifrost-emu/). It comes with these programs and libraries, unchanged except that a few tools were told to look for their
