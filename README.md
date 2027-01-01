@@ -1,3 +1,12 @@
+> [!IMPORTANT]
+> **This is `nl-bifrost`, a build of Bifrost made only for the [Nadare launcher](https://github.com/frostlinuxdev/nadare).** Nadare installs and updates it
+> by itself, so there is nothing to download here. For anything else, use the
+> [original Bifrost](https://github.com/sloppyman2567/bifrost-emu) by sloppyman2567.
+>
+> Nearly all of the work is theirs; this adds a few patches for Nadare. Report problems with this build
+> [to Nadare](https://github.com/frostlinuxdev/nadare/issues), not to them. The rest of this page, with its links and badges, is the original project's.
+> A release is named after the Bifrost version it is built from and its build date, like `2.8.2-20270107`.
+
 <div align="center">
 
 <img src="Assets/Branding/bifrost-emu-icon.svg" alt="bifrost-emu icon" width="96" height="96">
@@ -20,13 +29,6 @@ Play Android games, use Android apps and run ARM64 Linux programs on an ordinary
 <img src="Docs/Images/MinecraftWeekend-2026-10-04/daytime.png" alt="Minecraft Weekend (Linux)" width="32%">
 
 </div>
-
-## About this build
-
-This is `nl-bifrost` (NL for Nadare Launcher), the build of Bifrost that the [Nadare launcher](https://github.com/frostlinuxdev/nadare) uses for Android
-games. It is [sloppyman2567's Bifrost](https://github.com/sloppyman2567/bifrost-emu) with a few patches of our own, and nearly all of
-the work is theirs: please star the original. A release is named after the Bifrost version it is built from and its date, like `2.8.2-20270107`. Report a problem with this
-build to Nadare, not to them. The links and badges on this page are the original project's.
 
 ## What it is
 
