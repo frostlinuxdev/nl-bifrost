@@ -2157,7 +2157,8 @@ private:
     case SDL_EVENT_MOUSE_MOTION:
       if (e.motion.windowID != id || e.motion.which == SDL_TOUCH_MOUSEID) return false;
       if (view(e.motion.x, e.motion.y, ax, ay)) { cursor_x_ = ax; cursor_y_ = ay; }
-      if (gestures_.swiping()) { gestures_.cancel(now, gesture_out_); return queue_and_return(false); }
+      // A hand on the wheel also moves the mouse a little. The finger stays where it is, and the app hears of neither.
+      if (gestures_.swiping()) return true;
       if (!gestures_.dragging()) return false;
       if (!(e.motion.state & SDL_BUTTON_MMASK)) gestures_.drag_end(now, gesture_out_);  // released elsewhere
       else gestures_.drag_move(cursor_x_, cursor_y_, now, gesture_out_);
@@ -2176,8 +2177,7 @@ private:
       }
       if (dx == 0 && dy == 0) return true;
       if (touch_wheel_) {
-        // Touch-only apps and games (Unity/FGO lists) ignore ACTION_SCROLL: Lepton-style held single-finger
-        // drag, 60 px per notch at 720p in 4 steps 16 ms apart, lifting 150 ms after the last wheel event.
+        // Touch-only apps and games (Unity/FGO lists) ignore ACTION_SCROLL: one finger glides instead.
         gestures_.swipe(dx, dy, ax, ay, now, gesture_out_);
         return queue_and_return(true);
       }

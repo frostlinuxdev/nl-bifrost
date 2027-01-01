@@ -41,7 +41,7 @@ public:
     void cancel(uint64_t now_ms, std::vector<WheelEvent>& out);
     // Pixels one wheel step pans or swipes by.
     float scroll_step() const;
-    // Multiplier for the touch-swipe distance per notch (1 is Lepton's 60 px at 720p).
+    // Multiplier for the touch-swipe distance per notch (1 is 60 px at 720p).
     void set_scroll_speed(float speed);
     bool active() const { return mode_ != Mode::None; }
     bool dragging() const { return mode_ == Mode::Drag; }
@@ -61,11 +61,14 @@ private:
     Mode mode_ = Mode::None;
     float x_ = 0, y_ = 0, spacing_ = 0;  // center and finger spacing of the running gesture
     uint64_t last_ms_ = 0;
-    // Held single-finger swipe (Lepton-style): queued 16 ms steps, lifted 150 ms after the last wheel event.
-    float swipe_step_x_ = 0, swipe_step_y_ = 0;
-    float swipe_step_accum_ = 0;
+    // The wheel's single-finger swipe: the way still to go, and the cursor the finger went down for.
+    void swipe_grip(float room, uint64_t now_ms, std::vector<WheelEvent>& out);
+    void swipe_lift(uint64_t now_ms, std::vector<WheelEvent>& out);
+    void swipe_step(uint64_t due_ms, std::vector<WheelEvent>& out);
+    bool swipe_down_ = false;  // off while it is moved to where it has room
+    float swipe_left_x_ = 0, swipe_left_y_ = 0, swipe_at_x_ = 0, swipe_at_y_ = 0;
+    float swipe_start_ = 0;  // a trackpad's small deltas before the finger goes down
     float scroll_speed_ = 1.0f;
-    int swipe_steps_left_ = 0;
-    uint64_t swipe_next_step_ms_ = 0, swipe_last_wheel_ms_ = 0;
+    uint64_t swipe_next_step_ms_ = 0;
 };
 }  // namespace frost

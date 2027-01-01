@@ -438,10 +438,11 @@ launchers in `Launchers/`, the managed launcher and Java services in `Managed/`
   `AXIS_HSCROLL`/`AXIS_VSCROLL` terms), queued ahead of newer events in `pending_` and delivered as
   `ACTION_SCROLL`/`SOURCE_MOUSE`; it must never become synthetic touch fingers, or a scroll can click. Games whose
   touch-only lists ignore `ACTION_SCROLL` (Fate/Grand Order, Azur Lane) default `wheel_mode=touch`
-  (`BIFROST_ANDROID_WHEEL_MODE=touch`): the SDL backend then calls `WheelGestures::swipe`, a Lepton-style held
-  single-finger drag (60 px at 720p times `scroll_speed`, 1..4; FGO/Azur Lane default 3× = 180 px, in four 16 ms
-  steps, lifted 150 ms after the last notch or on mouse motion or button press) so it scrolls without clicking or
-  flinging. Trackpad pinch and middle-drag stay two-finger
+  (`BIFROST_ANDROID_WHEEL_MODE=touch`): the SDL backend then calls `WheelGestures::swipe`: one finger
+  glides 60 px at 720p times `scroll_speed` (1..4; FGO/Azur Lane default 3× = 180 px) a notch, easing out. Every lift is a
+  press of its own to the game, so the finger stays down for 350 ms after the last notch and through small mouse movement
+  (which is kept from the app meanwhile); a button press lifts it. At the surface's edge it lifts and goes down again with
+  room, never for a way short enough to be a tap. Trackpad pinch and middle-drag stay two-finger
   gestures in `Window/WheelGestures` (SDL-free): fingers lift on idle, button press, focus loss and close, and a
   wheel step cancels them first. The op-3 record carries scroll axes in words 28..29. Test with
   `make test-android-wheel-gestures`, `make test-android-sdl-backend`, `make test-android-window-backend` and

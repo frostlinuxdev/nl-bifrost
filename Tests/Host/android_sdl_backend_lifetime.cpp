@@ -310,6 +310,9 @@ int main() {
     setenv("BIFROST_TEST_SDL_EVENT", "gesture-wheel-at:400,300,0,1.00", 1);
     CHECK(touch->poll(event) == 1 && event.type == BIFROST_WINDOW_POINTER && event.pointer_id == kA &&
           event.action == 0 && near(event.x, 800) && near(event.y, 600));
+    // The hand on the wheel moves the mouse too: no lift, and no hover beside the finger.
+    setenv("BIFROST_TEST_SDL_EVENT", "gesture-move", 1);
+    CHECK(touch->poll(event) == 0);
     bool moved = false, up = false;
     for (int i = 0; i < 100 && !up; ++i) {
       usleep(10000);
