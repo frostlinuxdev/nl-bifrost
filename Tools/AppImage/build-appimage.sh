@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the installer AppImage: build/appimage/Bifrost-Nadare-<version>-<build>-x86_64.AppImage.
+# Builds the installer AppImage: build/appimage/bifrost-nadare-<version>-<build>-x86_64.AppImage, and its .sha256.
 #
 #   Tools/AppImage/build-appimage.sh
 #   APPIMAGE_DISTROBOX=NAME Tools/AppImage/build-appimage.sh   # build the native part in that Ubuntu 24.04 distrobox
@@ -20,7 +20,7 @@ PYTHON_SHA256=6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461
 PYTHON_LIBRARIES="bzip2 expat libedit libffi liblzma libuuid mpdecimal ncurses openssl-3 sqlite zlib"
 PYTHON_LICENSES_SHA256=ca3551763a65f83d1a88df49d3087c7a962b5346704eb76db044552213a466eb
 PYSIDE_VERSION=6.12.0
-NADARE_BUILD=5        # counts Nadare's builds of one Bifrost version; back to 1 with the next version
+NADARE_BUILD=6        # counts Nadare's builds of one Bifrost version; back to 1 with the next version
 cd "$ROOT"
 
 DISTROBOX=${APPIMAGE_DISTROBOX:-}
@@ -190,8 +190,9 @@ too_new=$(find "$app" -type f \( -name '*.so*' -o -perm -u+x \) -exec objdump -T
 [ -z "$too_new" ] || { echo "error: these need a newer glibc or libstdc++ than 2.38 / 3.4.32:" >&2; echo "$too_new" >&2; exit 1; }
 
 echo "== appimagetool"
-output="$WORK/Bifrost-Nadare-$release-x86_64.AppImage"
+output="$WORK/bifrost-nadare-$release-x86_64.AppImage"
 # Written beside it and renamed over it: an AppImage someone is running cannot be overwritten in place.
 ARCH=x86_64 appimagetool --no-appstream "$app" "$output.new"
 mv -f "$output.new" "$output"
+(cd "$WORK" && sha256sum "${output##*/}" > "${output##*/}.sha256")
 echo "Built $output ($(du -h "$output" | cut -f1))"

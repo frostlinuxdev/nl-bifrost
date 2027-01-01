@@ -21,6 +21,13 @@ Play Android games, use Android apps and run ARM64 Linux programs on an ordinary
 
 </div>
 
+## About this build
+
+This is `bifrost-nadare`, the build of Bifrost that the [Nadare launcher](https://github.com/frostlinuxdev/nadare) uses for Android
+games. It is [sloppyman2567's Bifrost](https://github.com/sloppyman2567/bifrost-emu) with a few patches of our own, and nearly all of
+the work is theirs: please star the original. `2.8.2-6` is the sixth build of our patches on Bifrost 2.8.2. Report a problem with this
+build to Nadare, not to them. The links and badges on this page are the original project's.
+
 ## What it is
 
 Bifrost translates ARM64 code as it runs. You don't need a phone or a virtual machine.
